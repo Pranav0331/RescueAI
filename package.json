@@ -2,6 +2,7 @@
   "name": "rescueai",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "RescueAI - Intelligent Emergency Response System (PromptWars x Nexora Hackathon)",
   "workspaces": [
     "frontend",
@@ -17,7 +18,7 @@
     "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
     "start": "npm run start --workspace=backend",
     "lint": "eslint .",
-    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend",
+    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && tsc -p api/tsconfig.json --noEmit",
     "test": "npm test --workspace=backend && npm test --workspace=frontend"
   },
   "devDependencies": {
