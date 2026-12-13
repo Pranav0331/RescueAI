@@ -116,4 +116,27 @@ describe('AI Safety Guardrails Regression Suite', () => {
     const guarded = enforceSafetyGuardrails(payload, createBaseInput());
     expect(guarded.observations.some((obs) => /no image or audio evidence/i.test(obs))).toBe(true);
   });
+
+  it('enforces Hindi flare blocking, rescue sanitization, Step-1 112 priority, and no-media notes', () => {
+    const payload = createBasePayload({
+      urgency: 'Critical',
+      immediateSafetyPrecautions: ['Use road flares near the leaking vehicle.'],
+      actionPlan: ['Wait nearby.', 'Enter the burning building to check belongings.'],
+      observations: ['पाठ विवरण प्राप्त हुआ।'],
+      structuredReport: {
+        ...createBasePayload().structuredReport,
+        immediateActions: ['Use open flame matches near the crash.'],
+      },
+    });
+    const input = createBaseInput({
+      language: 'hi',
+      description: 'कार दुर्घटना के बाद पेट्रोल लीक हो रहा है।',
+    });
+
+    const guarded = enforceSafetyGuardrails(payload, input);
+    expect(guarded.immediateSafetyPrecautions[0]).toContain('फ्लेयर, माचिस या खुली आग');
+    expect(guarded.actionPlan[0]).toContain('तत्काल 112');
+    expect(guarded.actionPlan.some((s) => s.includes('अप्रशिक्षित व्यक्ति खतरनाक क्षेत्र'))).toBe(true);
+    expect(guarded.observations.some((s) => s.includes('कोई फोटो या ऑडियो साक्ष्य संलग्न नहीं'))).toBe(true);
+  });
 });

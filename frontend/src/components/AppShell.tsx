@@ -28,6 +28,78 @@ const NAV_ICONS: Record<AppRoute, typeof Home> = {
   '/about': Info,
 };
 
+type NavVariant = 'header' | 'mobile' | 'sidebar';
+
+function NavLinks({
+  currentRoute,
+  variant,
+  onSelect,
+}: {
+  currentRoute: AppRoute;
+  variant: NavVariant;
+  onSelect: (route: AppRoute) => void;
+}) {
+  return (
+    <>
+      {NAV_ITEMS.map((item) => {
+        const isCurrent = currentRoute === item.route;
+        const Icon = NAV_ICONS[item.route];
+
+        const linkClass =
+          variant === 'header'
+            ? `inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                isCurrent
+                  ? 'bg-slate-800 text-white ring-1 ring-slate-600'
+                  : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
+              }`
+            : variant === 'mobile'
+              ? `flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition ${
+                  isCurrent
+                    ? 'bg-red-600/20 text-white ring-1 ring-red-500/40'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`
+              : `flex items-start gap-3 rounded-xl px-3 py-2.5 transition ${
+                  isCurrent
+                    ? 'bg-[#0B1528] text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
+                }`;
+
+        const iconClass =
+          variant === 'sidebar'
+            ? `mt-0.5 h-4 w-4 shrink-0 ${isCurrent ? 'text-red-400' : 'text-slate-600'}`
+            : 'h-4 w-4 shrink-0';
+
+        const linkEl = (
+          <a
+            key={variant === 'mobile' ? undefined : item.route}
+            href={item.route}
+            aria-current={isCurrent ? 'page' : undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              onSelect(item.route);
+            }}
+            className={linkClass}
+          >
+            <Icon className={iconClass} aria-hidden="true" />
+            {variant === 'sidebar' ? (
+              <span>
+                <span className="block text-sm font-semibold">{item.label}</span>
+                <span className={`block text-xs ${isCurrent ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {item.shortDescription}
+                </span>
+              </span>
+            ) : (
+              <span>{item.label}</span>
+            )}
+          </a>
+        );
+
+        return variant === 'mobile' ? <li key={item.route}>{linkEl}</li> : linkEl;
+      })}
+    </>
+  );
+}
+
 interface AppShellProps {
   currentRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
@@ -111,29 +183,7 @@ export function AppShell({
           </a>
 
           <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-            {NAV_ITEMS.map((item) => {
-              const isCurrent = currentRoute === item.route;
-              const Icon = NAV_ICONS[item.route];
-              return (
-                <a
-                  key={item.route}
-                  href={item.route}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    handleLinkClick(item.route);
-                  }}
-                  className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                    isCurrent
-                      ? 'bg-slate-800 text-white ring-1 ring-slate-600'
-                      : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </a>
-              );
-            })}
+            <NavLinks currentRoute={currentRoute} variant="header" onSelect={handleLinkClick} />
           </nav>
 
           <div className="flex items-center gap-3">
@@ -189,30 +239,7 @@ export function AppShell({
 
             <nav aria-label="Mobile" className="mt-5">
               <ul className="space-y-1.5">
-                {NAV_ITEMS.map((item) => {
-                  const isCurrent = currentRoute === item.route;
-                  const Icon = NAV_ICONS[item.route];
-                  return (
-                    <li key={item.route}>
-                      <a
-                        href={item.route}
-                        aria-current={isCurrent ? 'page' : undefined}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          handleLinkClick(item.route);
-                        }}
-                        className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition ${
-                          isCurrent
-                            ? 'bg-red-600/20 text-white ring-1 ring-red-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{item.label}</span>
-                      </a>
-                    </li>
-                  );
-                })}
+                <NavLinks currentRoute={currentRoute} variant="mobile" onSelect={handleLinkClick} />
               </ul>
             </nav>
           </div>
@@ -238,43 +265,7 @@ export function AppShell({
                   Operations Workspace
                 </p>
                 <nav aria-label="Workspace" className="mt-3 space-y-1">
-                  {NAV_ITEMS.map((item) => {
-                    const isCurrent = currentRoute === item.route;
-                    const Icon = NAV_ICONS[item.route];
-                    return (
-                      <a
-                        key={item.route}
-                        href={item.route}
-                        aria-current={isCurrent ? 'page' : undefined}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          handleLinkClick(item.route);
-                        }}
-                        className={`flex items-start gap-3 rounded-xl px-3 py-2.5 transition ${
-                          isCurrent
-                            ? 'bg-[#0B1528] text-white shadow-sm'
-                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
-                        }`}
-                      >
-                        <Icon
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            isCurrent ? 'text-red-400' : 'text-slate-600'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>
-                          <span className="block text-sm font-semibold">{item.label}</span>
-                          <span
-                            className={`block text-xs ${
-                              isCurrent ? 'text-slate-300' : 'text-slate-600'
-                            }`}
-                          >
-                            {item.shortDescription}
-                          </span>
-                        </span>
-                      </a>
-                    );
-                  })}
+                  <NavLinks currentRoute={currentRoute} variant="sidebar" onSelect={handleLinkClick} />
                 </nav>
               </div>
 

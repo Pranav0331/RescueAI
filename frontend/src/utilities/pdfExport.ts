@@ -134,7 +134,10 @@ function renderReportToJpegPages(report: EmergencyAnalysisResult): Uint8Array[] 
     const canvas = document.createElement('canvas');
     canvas.width = PAGE_WIDTH_PX;
     canvas.height = PAGE_HEIGHT_PX;
-    const pageCtx = canvas.getContext('2d')!;
+    const pageCtx = canvas.getContext('2d');
+    if (!pageCtx) {
+      return null;
+    }
     pageCtx.fillStyle = '#FFFFFF';
     pageCtx.fillRect(0, 0, PAGE_WIDTH_PX, PAGE_HEIGHT_PX);
 
@@ -157,6 +160,9 @@ function renderReportToJpegPages(report: EmergencyAnalysisResult): Uint8Array[] 
   const pages: HTMLCanvasElement[] = [];
   let pageNum = 1;
   let current = startNewPage(pageNum);
+  if (!current) {
+    return null;
+  }
   pages.push(current.canvas);
   let cursorY = 152;
 
@@ -170,7 +176,11 @@ function renderReportToJpegPages(report: EmergencyAnalysisResult): Uint8Array[] 
     for (const line of wrapped) {
       if (cursorY + item.lineHeight > PAGE_HEIGHT_PX - 80) {
         pageNum += 1;
-        current = startNewPage(pageNum);
+        const nextPage = startNewPage(pageNum);
+        if (!nextPage) {
+          return null;
+        }
+        current = nextPage;
         pages.push(current.canvas);
         cursorY = 152;
         current.pageCtx.font = item.font;

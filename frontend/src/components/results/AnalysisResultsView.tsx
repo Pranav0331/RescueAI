@@ -15,6 +15,7 @@ import { useState } from 'react';
 import type { EmergencyAnalysisResult } from '../../types/emergency';
 import { formatDateTime } from '../../utilities/formatters';
 import { EmergencyQuickBar } from '../EmergencyQuickBar';
+import { EvidenceListCard } from './EvidenceListCard';
 import { NearbyMapsCard } from './NearbyMapsCard';
 import { ReportPreviewCard } from './ReportPreviewCard';
 import { UrgencyBadge } from './UrgencyBadge';
@@ -253,124 +254,58 @@ export function AnalysisResultsView({
 
       {/* Epistemic Separation: User-Reported Facts vs Evidence Observations vs AI Inferences */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section
-          aria-labelledby="reported-facts-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-        >
-          <div className="flex items-center gap-2">
-            <FileCheck2 className="h-4 w-4 text-slate-700" aria-hidden="true" />
-            <h3 id="reported-facts-heading" className="text-sm font-bold text-slate-900">
-              User-Reported Facts
-            </h3>
-          </div>
-          <ul lang={result.language} className="mt-3 space-y-2 text-xs leading-relaxed text-slate-700">
-            {result.reportedFacts.map((fact, index) => (
-              <li key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                {fact}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          aria-labelledby="evidence-observations-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-        >
-          <div className="flex items-center gap-2">
-            <Eye className="h-4 w-4 text-[#0B1528]" aria-hidden="true" />
-            <h3 id="evidence-observations-heading" className="text-sm font-bold text-slate-900">
-              Evidence Observations
-            </h3>
-          </div>
-          <ul lang={result.language} className="mt-3 space-y-2 text-xs leading-relaxed text-slate-700">
-            {result.observations.map((obs, index) => (
-              <li key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                {obs}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          aria-labelledby="ai-inferences-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-        >
-          <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-amber-700" aria-hidden="true" />
-            <h3 id="ai-inferences-heading" className="text-sm font-bold text-slate-900">
-              AI Inferences (Not Confirmed Facts)
-            </h3>
-          </div>
-          <ul lang={result.language} className="mt-3 space-y-2 text-xs leading-relaxed text-slate-700">
-            {result.aiInferences.map((inf, index) => (
-              <li key={index} className="rounded-lg border border-amber-100 bg-amber-50/60 p-2.5">
-                {inf}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <EvidenceListCard
+          headingId="reported-facts-heading"
+          title="User-Reported Facts"
+          items={result.reportedFacts}
+          language={result.language}
+          icon={FileCheck2}
+          variant="neutral"
+        />
+        <EvidenceListCard
+          headingId="evidence-observations-heading"
+          title="Evidence Observations"
+          items={result.observations}
+          language={result.language}
+          icon={Eye}
+          variant="neutral"
+        />
+        <EvidenceListCard
+          headingId="ai-inferences-heading"
+          title="AI Inferences (Not Confirmed Facts)"
+          items={result.aiInferences}
+          language={result.language}
+          icon={Cpu}
+          variant="inference"
+        />
       </div>
 
       {/* Potential Risks + Missing Info Questions + Uncertainties */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section
-          aria-labelledby="potential-risks-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-        >
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-red-600" aria-hidden="true" />
-            <h3 id="potential-risks-heading" className="text-sm font-bold text-slate-900">
-              Potential Risks
-            </h3>
-          </div>
-          <ul lang={result.language} className="mt-3 space-y-2 text-xs leading-relaxed text-slate-800">
-            {result.potentialRisks.map((risk, index) => (
-              <li key={index} className="rounded-lg border border-red-100 bg-red-50/50 p-2.5">
-                {risk}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          aria-labelledby="missing-info-heading"
-          className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5"
-        >
-          <div className="flex items-center gap-2">
-            <HelpCircle className="h-4 w-4 text-amber-800" aria-hidden="true" />
-            <h3 id="missing-info-heading" className="text-sm font-bold text-amber-950">
-              Missing Information Questions
-            </h3>
-          </div>
-          <ul lang={result.language} className="mt-3 space-y-2 text-xs leading-relaxed text-amber-950">
-            {result.missingInformation.map((item, index) => (
-              <li key={index} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-700" aria-hidden="true" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          aria-labelledby="uncertainties-heading"
-          className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5"
-        >
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-800" aria-hidden="true" />
-            <h3 id="uncertainties-heading" className="text-sm font-bold text-amber-950">
-              Unverified Claims &amp; Uncertainties
-            </h3>
-          </div>
-          <ul lang={result.language} className="mt-3 space-y-2 text-xs leading-relaxed text-amber-950">
-            {result.uncertaintiesAndClaims.map((item, index) => (
-              <li key={index} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-700" aria-hidden="true" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <EvidenceListCard
+          headingId="potential-risks-heading"
+          title="Potential Risks"
+          items={result.potentialRisks}
+          language={result.language}
+          icon={AlertTriangle}
+          variant="risk"
+        />
+        <EvidenceListCard
+          headingId="missing-info-heading"
+          title="Missing Information Questions"
+          items={result.missingInformation}
+          language={result.language}
+          icon={HelpCircle}
+          variant="warning"
+        />
+        <EvidenceListCard
+          headingId="uncertainties-heading"
+          title="Unverified Claims & Uncertainties"
+          items={result.uncertaintiesAndClaims}
+          language={result.language}
+          icon={AlertTriangle}
+          variant="warning"
+        />
       </div>
 
       {/* Smart Incident Report & Export */}

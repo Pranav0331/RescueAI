@@ -67,7 +67,9 @@ export function EmergencyInputForm({
   const [errors, setErrors] = useState<AnalysisFormErrors>({});
 
   const recorder = useVoiceRecorder();
-  const geolocation = useGeolocation();
+  const geolocation = useGeolocation((detected) => {
+    setLocation((prev) => (prev.trim() ? prev : detected));
+  });
 
   const imagesRef = useRef<UploadedImage[]>([]);
   useEffect(() => {
@@ -85,12 +87,6 @@ export function EmergencyInputForm({
       setCategoryHint(initialCategoryHint);
     }
   }, [initialCategoryHint]);
-
-  useEffect(() => {
-    if (geolocation.status === 'granted' && geolocation.coords && !location.trim()) {
-      setLocation(`${geolocation.coords.latitude}, ${geolocation.coords.longitude}`);
-    }
-  }, [geolocation.coords, geolocation.status, location]);
 
   const handleAddImages = (newImages: UploadedImage[]) => {
     setImages((prev) => [...prev, ...newImages]);

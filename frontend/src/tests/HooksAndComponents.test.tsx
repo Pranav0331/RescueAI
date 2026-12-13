@@ -277,10 +277,12 @@ describe('Frontend hooks & interactive UI components', () => {
       />,
     );
 
-    const dropText = screen.getByText(/Drag and drop scene photos/i).closest('div[class*="border-dashed"]')!;
-    fireEvent.dragOver(dropText);
-    fireEvent.dragLeave(dropText);
-    fireEvent.drop(dropText, {
+    const dropZone = screen.getByText(/Drag and drop scene photos/i).closest('div[class*="border-dashed"]');
+    expect(dropZone).not.toBeNull();
+    if (!dropZone) return;
+    fireEvent.dragOver(dropZone);
+    fireEvent.dragLeave(dropZone);
+    fireEvent.drop(dropZone, {
       dataTransfer: {
         files: [
           new File(['img'], 'photo1.png', { type: 'image/png' }),
@@ -396,5 +398,109 @@ describe('Frontend hooks & interactive UI components', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Retry Analysis/i }));
     await waitFor(() => expect(screen.getByText('Test Highway Incident')).toBeInTheDocument());
+  });
+
+  it('covers voice recorder errors/unsupported state, geolocation unavailable/clear, Resources error & category filter, and Analyze error mappings', async () => {
+    // Geolocation unavailable & POSITION_UNAVAILABLE & clearLocation
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
+    const geoHook = renderHook(() => useGeolocation());
+    act(() => geoHook.result.current.requestLocation());
+    expect(geoHook.result.current.status).toBe('error');
+    expect(geoHook.result.current.errorMessage).toMatch(/unavailable/i);
+
+    const mockGeo2 = {
+      getCurrentPosition: vi.fn((_s: PositionCallback, err: PositionErrorCallback) => {
+        err({ code: 2, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: 'Unavailable' } as GeolocationPositionError);
+      }),
+    };
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: mockGeo2 });
+    act(() => geoHook.result.current.requestLocation());
+    expect(geoHook.result.current.errorMessage).toMatch(/Unable to determine device location/i);
+    act(() => geoHook.result.current.clearLocation());
+    expect(geoHook.result.current.status).toBe('idle');
+
+    // Voice recorder NotFoundError + NotReadableError + unsupported browser
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi
+          .fn()
+          .mockRejectedValueOnce(new DOMException('No mic', 'NotFoundError'))
+          .mockRejectedValueOnce(new DOMException('Busy', 'NotReadableError')),
+      },
+    });
+    class DummyRecorder {}
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: DummyRecorder });
+    const recHook = renderHook(() => useVoiceRecorder());
+    await act(async () => {
+      await recHook.result.current.startRecording();
+    });
+    expect(recHook.result.current.errorMessage).toMatch(/No microphone device/i);
+    await act(async () => {
+      await recHook.result.current.startRecording();
+    });
+    expect(recHook.result.current.errorMessage).toMatch(/currently in use/i);
+
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
+    const unsupportedRec = renderHook(() => useVoiceRecorder());
+    await act(async () => {
+      await unsupportedRec.result.current.startRecording();
+    });
+    expect(unsupportedRec.result.current.status).toBe('error');
+
+    // ResourcesPage category click + error alert state
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ source: 'curated', count: 1, resources: [TEST_RESOURCE] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'SERVER_ERROR', message: 'Directory failed to load' } }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    render(<ResourcesPage onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('National Highway Accident Helpline')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Disaster Management' }));
+    await waitFor(() => expect(screen.getByText('Directory failed to load')).toBeInTheDocument());
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('covers AnalyzePage 413, 504, and GEMINI_NOT_CONFIGURED error mappings', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Too large' } }), {
+          status: 413,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'AI_TIMEOUT', message: 'Timeout' } }), {
+          status: 504,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'GEMINI_NOT_CONFIGURED', message: 'Missing' } }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    render(<AnalyzePage onReportGenerated={vi.fn()} onNavigate={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Road Accident' }));
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/4 MB serverless request limit/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry Analysis/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/timed out/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry Analysis/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/server AI configuration/i));
   });
 });

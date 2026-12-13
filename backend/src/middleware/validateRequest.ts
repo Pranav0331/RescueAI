@@ -15,6 +15,8 @@ function formatZodIssues(error: ZodError, location: string) {
   }));
 }
 
+const REQUEST_TARGETS = ['body', 'query', 'params'] as const;
+
 /**
  * Validates incoming request body, query, and route params against Zod schemas.
  */
@@ -22,30 +24,15 @@ export function validateRequest(schemas: RequestValidationSchemas): RequestHandl
   return (req: Request, _res: Response, next: NextFunction): void => {
     const issues = [];
 
-    if (schemas.body) {
-      const result = schemas.body.safeParse(req.body);
-      if (!result.success) {
-        issues.push(...formatZodIssues(result.error, 'body'));
-      } else {
-        req.body = result.data;
-      }
-    }
+    for (const target of REQUEST_TARGETS) {
+      const schema = schemas[target];
+      if (!schema) continue;
 
-    if (schemas.query) {
-      const result = schemas.query.safeParse(req.query);
+      const result = schema.safeParse(req[target]);
       if (!result.success) {
-        issues.push(...formatZodIssues(result.error, 'query'));
+        issues.push(...formatZodIssues(result.error, target));
       } else {
-        req.query = result.data as Request['query'];
-      }
-    }
-
-    if (schemas.params) {
-      const result = schemas.params.safeParse(req.params);
-      if (!result.success) {
-        issues.push(...formatZodIssues(result.error, 'params'));
-      } else {
-        req.params = result.data as Request['params'];
+        Object.assign(req, { [target]: result.data });
       }
     }
 

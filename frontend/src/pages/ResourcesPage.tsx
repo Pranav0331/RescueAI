@@ -41,13 +41,9 @@ export function ResourcesPage({ onNavigate }: ResourcesPageProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const geolocation = useGeolocation();
-
-  useEffect(() => {
-    if (geolocation.status === 'granted' && geolocation.coords && !locationText.trim()) {
-      setLocationText(`${geolocation.coords.latitude}, ${geolocation.coords.longitude}`);
-    }
-  }, [geolocation.coords, geolocation.status, locationText]);
+  const geolocation = useGeolocation((detected) => {
+    setLocationText((prev) => (prev.trim() ? prev : detected));
+  });
 
   useEffect(() => {
     const controller = new AbortController();

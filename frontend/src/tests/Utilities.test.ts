@@ -223,5 +223,34 @@ describe('Frontend utilities coverage & export checks', () => {
     expect(compressed.name).toBe('camera-photo.jpg');
     expect(compressed.type).toBe('image/jpeg');
     expect(compressed.size).toBeLessThan(largeFile.size);
+
+    // Fallback cleanly when canvas getContext returns null or createImageBitmap rejects
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        return { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    });
+    expect(await optimizeImageForUpload(largeFile)).toBe(largeFile);
+
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+      configurable: true,
+      value: vi.fn().mockRejectedValue(new Error('Decode failed')),
+    });
+    expect(await optimizeImageForUpload(largeFile)).toBe(largeFile);
+  });
+
+  it('builds fallback text PDF when HTMLCanvasElement 2D context is unavailable', () => {
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        return { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    });
+
+    const fallbackBlob = generateReportPdfBlob(LONG_SAMPLE_RESULT);
+    expect(fallbackBlob.type).toBe('application/pdf');
+    expect(fallbackBlob.size).toBeGreaterThan(100);
   });
 });

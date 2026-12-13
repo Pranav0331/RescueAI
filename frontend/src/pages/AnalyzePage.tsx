@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmergencyInputForm } from '../components/dashboard/EmergencyInputForm';
 import { AnalysisResultsView } from '../components/results/AnalysisResultsView';
 import { analyzeEmergency } from '../services/analyzeService';
@@ -55,6 +55,15 @@ export function AnalyzePage({
   const inFlightRef = useRef(false);
   const lastInputRef = useRef<EmergencyAnalysisInput | null>(null);
   const resultsHeadingRef = useRef<HTMLDivElement | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   const executeAnalysis = useCallback(
     async (input: EmergencyAnalysisInput) => {
@@ -69,8 +78,12 @@ export function AnalyzePage({
         const result = await analyzeEmergency(input);
         setAnalysisResult(result);
         onReportGenerated(result);
-        window.setTimeout(() => {
+        if (focusTimerRef.current !== null) {
+          window.clearTimeout(focusTimerRef.current);
+        }
+        focusTimerRef.current = window.setTimeout(() => {
           resultsHeadingRef.current?.focus();
+          focusTimerRef.current = null;
         }, 50);
       } catch (error) {
         setSubmitError(formatAnalyzeError(error));

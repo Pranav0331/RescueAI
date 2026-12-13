@@ -1,5 +1,5 @@
 import { Check, Copy, ExternalLink, PhoneCall, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { VerifiedResource } from '../../types/emergency';
 
 interface VerifiedResourceCardProps {
@@ -8,6 +8,15 @@ interface VerifiedResourceCardProps {
 
 export function VerifiedResourceCard({ resource }: VerifiedResourceCardProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopyContact = async () => {
     try {
@@ -16,8 +25,14 @@ export function VerifiedResourceCard({ resource }: VerifiedResourceCardProps) {
           ? `${resource.serviceName}: ${resource.contactNumber} (Alt: ${resource.secondaryContact})`
           : `${resource.serviceName}: ${resource.contactNumber}`;
         await navigator.clipboard.writeText(text);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 2500);
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2500);
       }
     } catch {
       // Ignore clipboard failure

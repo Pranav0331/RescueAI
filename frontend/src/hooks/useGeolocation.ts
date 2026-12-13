@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface GeolocationCoords {
   latitude: number;
@@ -13,10 +13,22 @@ export interface UseGeolocationResult {
   clearLocation: () => void;
 }
 
-export function useGeolocation(): UseGeolocationResult {
+/**
+ * Formats coordinates cleanly for text input fields.
+ */
+export function formatGeolocationCoords(coords: GeolocationCoords): string {
+  return `${coords.latitude}, ${coords.longitude}`;
+}
+
+export function useGeolocation(onLocated?: (formattedCoords: string) => void): UseGeolocationResult {
   const [status, setStatus] = useState<UseGeolocationResult['status']>('idle');
   const [coords, setCoords] = useState<GeolocationCoords | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const onLocatedRef = useRef(onLocated);
+
+  useEffect(() => {
+    onLocatedRef.current = onLocated;
+  }, [onLocated]);
 
   const requestLocation = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -32,11 +44,13 @@ export function useGeolocation(): UseGeolocationResult {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setCoords({
+        const nextCoords = {
           latitude: Number(position.coords.latitude.toFixed(5)),
           longitude: Number(position.coords.longitude.toFixed(5)),
-        });
+        };
+        setCoords(nextCoords);
         setStatus('granted');
+        onLocatedRef.current?.(formatGeolocationCoords(nextCoords));
       },
       (error) => {
         if (error.code === error.PERMISSION_DENIED) {

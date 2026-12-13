@@ -37,21 +37,20 @@ const analyzeBodySchema = z.object({
     .transform((val) => (typeof val === 'number' && Number.isFinite(val) ? val : undefined)),
 });
 
-const analyzeRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    error: {
-      code: 'RATE_LIMIT_EXCEEDED',
-      message: 'Too many analysis requests. Please wait briefly and try again.',
-    },
-  },
-});
-
 export function createAnalyzeRoutes(clientOverride?: GeminiContentClient): Router {
   const router = Router();
+  const analyzeRateLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many analysis requests. Please wait briefly and try again.',
+      },
+    },
+  });
 
   router.post(
     '/',

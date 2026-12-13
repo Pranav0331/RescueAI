@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
+import { env } from '../config/env.js';
 import type { GeminiContentClient } from '../services/geminiService.js';
 
 const VALID_PNG_BUFFER = Buffer.from([
@@ -396,5 +397,107 @@ describe('POST /api/analyze (Mocked Gemini Client)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('supports all six emergency categories and Unknown Emergency cleanly', async () => {
+    const categories = [
+      'Road Accident',
+      'Flood',
+      'Medical Emergency',
+      'Missing Person',
+      'Food Shortage',
+      'Public Safety',
+      'Unknown Emergency',
+    ] as const;
+
+    for (const cat of categories) {
+      const payload = buildValidMockGeminiResponse({
+        classification: cat,
+        urgency: cat === 'Unknown Emergency' ? 'Assessment Incomplete' : 'High',
+        assessmentStatus: cat === 'Unknown Emergency' ? 'Assessment Incomplete' : 'Complete',
+        structuredReport: {
+          incidentTitle: `${cat} Brief`,
+          category: cat,
+          urgency: cat === 'Unknown Emergency' ? 'Assessment Incomplete' : 'High',
+          locationSummary: 'Delhi',
+          executiveSummary: 'Summary',
+          keyFactsReported: ['Fact'],
+          aiInferences: ['Inference'],
+          immediateActions: ['Call 112'],
+          recommendedServices: ['112 ERSS'],
+        },
+      });
+      const app = createApp({
+        geminiClient: { generateContent: vi.fn().mockResolvedValue({ text: payload }) },
+      });
+
+      const res = await request(app).post('/api/analyze').send({
+        description: `Synthetic emergency scenario covering ${cat} incident details.`,
+        language: 'en',
+        categoryHint: cat,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.classification).toBe(cat);
+      expect(res.body.matchedVerifiedResources.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('handles primary retry success, MAX_TOKENS truncation, empty text, timeout message, and missing API key', async () => {
+    const transientErr = Object.assign(new Error('high demand'), { status: 503 });
+    const retryRecoverClient: GeminiContentClient = {
+      generateContent: vi
+        .fn()
+        .mockRejectedValueOnce(transientErr)
+        .mockResolvedValueOnce({ text: buildValidMockGeminiResponse() }),
+    };
+    const retryRes = await request(createApp({ geminiClient: retryRecoverClient }))
+      .post('/api/analyze')
+      .send({ description: 'Flood water rising fast', language: 'en' });
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.modelUsed).toBe('gemini-2.5-flash');
+
+    const truncatedApp = createApp({
+      geminiClient: {
+        generateContent: vi.fn().mockResolvedValue({
+          text: '{"incidentTitle":"Cut off',
+          candidates: [{ finishReason: 'MAX_TOKENS' }],
+        }),
+      },
+    });
+    const truncatedRes = await request(truncatedApp)
+      .post('/api/analyze')
+      .send({ description: 'Long flood description', language: 'en' });
+    expect(truncatedRes.status).toBe(502);
+    expect(truncatedRes.body.error.message).toContain('truncated');
+
+    const emptyApp = createApp({
+      geminiClient: { generateContent: vi.fn().mockResolvedValue({ text: '   ' }) },
+    });
+    const emptyRes = await request(emptyApp)
+      .post('/api/analyze')
+      .send({ description: 'Medical emergency at market', language: 'en' });
+    expect(emptyRes.status).toBe(502);
+    expect(emptyRes.body.error.code).toBe('AI_INVALID_RESPONSE');
+
+    const timeoutMsgApp = createApp({
+      geminiClient: { generateContent: vi.fn().mockRejectedValue(new Error('Upstream request timed out')) },
+    });
+    const timeoutRes = await request(timeoutMsgApp)
+      .post('/api/analyze')
+      .send({ description: 'Road accident nearby', language: 'en' });
+    expect(timeoutRes.status).toBe(504);
+
+    const prevKey = env.GEMINI_API_KEY;
+    env.GEMINI_API_KEY = undefined;
+    try {
+      const noKeyRes = await request(createApp())
+        .post('/api/analyze')
+        .send({ description: 'Public safety incident', language: 'en' });
+      expect(noKeyRes.status).toBe(503);
+      expect(noKeyRes.body.error.code).toBe('GEMINI_NOT_CONFIGURED');
+    } finally {
+      env.GEMINI_API_KEY = prevKey;
+    }
   });
 });

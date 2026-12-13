@@ -7,7 +7,7 @@ import {
   Printer,
   Share2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EmergencyAnalysisResult } from '../../types/emergency';
 import { buildRedactedReport } from '../../utilities/redaction';
 import {
@@ -24,6 +24,15 @@ export function ReportPreviewCard({ report }: ReportPreviewCardProps) {
   const [previewFormat, setPreviewFormat] = useState<'text' | 'json'>('text');
   const [redactSensitive, setRedactSensitive] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeReport = useMemo(
     () => (redactSensitive ? buildRedactedReport(report) : report),
@@ -36,8 +45,14 @@ export function ReportPreviewCard({ report }: ReportPreviewCardProps) {
       : formatReportAsText(activeReport);
 
   const showFeedback = (msg: string) => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
     setFeedback(msg);
-    window.setTimeout(() => setFeedback(null), 3500);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 3500);
   };
 
   const handleShare = async () => {
