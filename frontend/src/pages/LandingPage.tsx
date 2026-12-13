@@ -127,25 +127,25 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
 
             <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-6 lg:col-span-5">
               <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">
-                Platform Readiness · Phase 2
+                Platform Readiness · Phase 4
               </h2>
               <ul className="mt-4 space-y-3.5 text-sm text-slate-200">
                 <li className="flex items-start gap-3">
                   <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
                   <span>
-                    Multimodal intake UI active (text, image preview dropzone, browser voice capture, English &amp; Hindi).
+                    Multimodal Gemini triage (text, images, voice/audio in English, Hindi, and Hinglish) with AI safety guardrails.
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
+                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
                   <span>
-                    Analysis results currently run in clearly labeled demonstration preview mode.
+                    Curated verified India emergency directory (including 112 ERSS) + optional location-based map search.
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-sky-400" aria-hidden="true" />
+                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
                   <span>
-                    Live Google Gemini API reasoning and verified resource directory connect in Phase 3.
+                    Interactive Action Center with redaction and Hindi-capable PDF, JSON, Copy, Share, and Print exports.
                   </span>
                 </li>
               </ul>

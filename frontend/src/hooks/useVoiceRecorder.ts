@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VoiceRecording } from '../types/emergency';
+import { validateAudioFile } from '../utilities/validation';
 
 export type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'recorded' | 'error';
 
@@ -11,6 +12,7 @@ export interface UseVoiceRecorderResult {
   isSupported: boolean;
   startRecording: () => Promise<void>;
   stopRecording: () => void;
+  attachAudioFile: (file: File) => void;
   clearRecording: () => void;
 }
 
@@ -30,10 +32,10 @@ function mapMediaError(error: unknown): string {
     switch (error.name) {
       case 'NotAllowedError':
       case 'PermissionDeniedError':
-        return 'Microphone permission was denied. Enable microphone access in your browser site settings or describe the emergency in text above.';
+        return 'Microphone permission was denied. Enable microphone access in your browser site settings, upload an audio file, or describe the emergency in text above.';
       case 'NotFoundError':
       case 'DevicesNotFoundError':
-        return 'No microphone device was detected on this device. You can still submit a written description or images.';
+        return 'No microphone device was detected on this device. You can upload an audio file or submit a written description or images.';
       case 'NotReadableError':
         return 'The microphone is currently in use by another application. Close other audio apps and try again.';
       default:
@@ -41,6 +43,14 @@ function mapMediaError(error: unknown): string {
     }
   }
   return 'Voice recording could not be started on this browser.';
+}
+
+function extensionFromMime(mimeType: string): string {
+  if (mimeType.includes('mp4')) return 'm4a';
+  if (mimeType.includes('ogg')) return 'ogg';
+  if (mimeType.includes('wav')) return 'wav';
+  if (mimeType.includes('mpeg')) return 'mp3';
+  return 'webm';
 }
 
 export function useVoiceRecorder(): UseVoiceRecorderResult {
@@ -94,7 +104,7 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
     if (!isSupported) {
       setStatus('error');
       setErrorMessage(
-        'Browser audio recording is not supported here. Please enter your emergency details in the text box.',
+        'Browser audio recording is not supported here. Please upload an audio file or enter your emergency details in text.',
       );
       return;
     }
@@ -135,6 +145,8 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
         recordingUrlRef.current = blobUrl;
 
         setRecording({
+          blob: audioBlob,
+          fileName: `voice-report.${extensionFromMime(finalType)}`,
           blobUrl,
           mimeType: finalType,
           durationSeconds,
@@ -170,6 +182,36 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
     }
   }, []);
 
+  const attachAudioFile = useCallback(
+    (file: File) => {
+      const validationError = validateAudioFile(file);
+      if (validationError) {
+        setStatus('error');
+        setErrorMessage(validationError);
+        return;
+      }
+
+      clearTimer();
+      stopStreamTracks();
+      revokeExistingUrl();
+      setErrorMessage(null);
+
+      const blobUrl = URL.createObjectURL(file);
+      recordingUrlRef.current = blobUrl;
+
+      setRecording({
+        blob: file,
+        fileName: file.name,
+        blobUrl,
+        mimeType: file.type || 'audio/webm',
+        durationSeconds: 0,
+        sizeBytes: file.size,
+      });
+      setStatus('recorded');
+    },
+    [clearTimer, revokeExistingUrl, stopStreamTracks],
+  );
+
   const clearRecording = useCallback(() => {
     clearTimer();
     stopStreamTracks();
@@ -188,6 +230,7 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
     isSupported,
     startRecording,
     stopRecording,
+    attachAudioFile,
     clearRecording,
   };
 }

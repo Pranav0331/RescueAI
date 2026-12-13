@@ -1,46 +1,35 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getInitialDemoReports } from '../services/demoAnalysisService';
+import { useCallback, useState } from 'react';
 import type { EmergencyAnalysisResult, IncidentReportItem } from '../types/emergency';
 
-const STORAGE_KEY = 'rescueai_session_reports_v1';
-
-function loadSessionReports(): IncidentReportItem[] {
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return getInitialDemoReports();
-    const parsed = JSON.parse(raw) as IncidentReportItem[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
-    }
-  } catch {
-    // Ignore storage unavailability
-  }
-  return getInitialDemoReports();
-}
-
+/**
+ * Holds AI-generated incident briefs in React memory for the active session only.
+ * Never persists sensitive emergency information without explicit user action.
+ */
 export function useIncidentReports() {
-  const [reports, setReports] = useState<IncidentReportItem[]>(loadSessionReports);
-
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [reports]);
+  const [reports, setReports] = useState<IncidentReportItem[]>([]);
 
   const addReport = useCallback((result: EmergencyAnalysisResult) => {
     const item: IncidentReportItem = {
       id: result.id,
-      title: `Session Brief: ${result.classification} (${result.urgency})`,
-      source: 'session-demo',
+      title: result.incidentTitle,
+      source: 'gemini-session',
       result,
     };
     setReports((prev) => [item, ...prev]);
   }, []);
 
+  const deleteReport = useCallback((id: string) => {
+    setReports((prev) => prev.filter((report) => report.id !== id));
+  }, []);
+
+  const clearAllReports = useCallback(() => {
+    setReports([]);
+  }, []);
+
   return {
     reports,
     addReport,
+    deleteReport,
+    clearAllReports,
   };
 }

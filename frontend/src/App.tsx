@@ -9,7 +9,7 @@ import { ResourcesPage } from './pages/ResourcesPage';
 
 export function App() {
   const { currentRoute, selectedCategoryHint, navigate } = useRoute();
-  const { reports, addReport } = useIncidentReports();
+  const { reports, addReport, deleteReport, clearAllReports } = useIncidentReports();
 
   const showSidebar = currentRoute !== '/';
 
@@ -29,9 +29,14 @@ export function App() {
       )}
       {currentRoute === '/resources' && <ResourcesPage onNavigate={navigate} />}
       {currentRoute === '/reports' && (
-        <ReportsPage reports={reports} onNavigate={(route) => navigate(route)} />
+        <ReportsPage
+          reports={reports}
+          onDeleteReport={deleteReport}
+          onClearAll={clearAllReports}
+          onNavigate={(route) => navigate(route)}
+        />
       )}
-      {currentRoute === '/about' && <AboutPage onNavigate={(route) => navigate(route)} />}
+      {currentRoute === '/about' && <AboutPage onNavigate={navigate} />}
     </AppShell>
   );
 }

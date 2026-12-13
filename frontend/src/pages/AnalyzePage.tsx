@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { EmergencyInputForm } from '../components/dashboard/EmergencyInputForm';
 import { AnalysisResultsView } from '../components/results/AnalysisResultsView';
-import { runDemoEmergencyAnalysis } from '../services/demoAnalysisService';
+import { analyzeEmergency } from '../services/analyzeService';
+import { ApiRequestError } from '../services/apiClient';
 import type {
   EmergencyAnalysisInput,
   EmergencyAnalysisResult,
@@ -15,6 +16,24 @@ interface AnalyzePageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
+function formatAnalyzeError(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    if (error.status === 503 || error.code === 'GEMINI_NOT_CONFIGURED') {
+      return 'AI analysis is currently unavailable because GEMINI_API_KEY is not configured on the backend server. Contact official emergency services directly if urgent.';
+    }
+    if (error.status === 429 || error.code === 'AI_RATE_LIMITED' || error.code === 'RATE_LIMIT_EXCEEDED') {
+      return 'Too many analysis requests or AI quota reached. Please wait briefly and retry, or contact emergency services directly.';
+    }
+    if (error.status === 504 || error.code === 'AI_TIMEOUT' || error.code === 'CLIENT_TIMEOUT') {
+      return 'The Gemini AI request timed out. Please retry, or contact emergency services immediately if there is urgent danger.';
+    }
+    return error.message;
+  }
+  return error instanceof Error
+    ? error.message
+    : 'Unable to complete emergency analysis. Please try again.';
+}
+
 export function AnalyzePage({
   initialCategoryHint,
   onReportGenerated,
@@ -23,29 +42,41 @@ export function AnalyzePage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [analysisResult, setAnalysisResult] = useState<EmergencyAnalysisResult | null>(null);
+
+  const inFlightRef = useRef(false);
+  const lastInputRef = useRef<EmergencyAnalysisInput | null>(null);
   const resultsHeadingRef = useRef<HTMLDivElement | null>(null);
 
-  const handleSubmit = async (input: EmergencyAnalysisInput) => {
-    setIsSubmitting(true);
-    setSubmitError(null);
+  const executeAnalysis = useCallback(
+    async (input: EmergencyAnalysisInput) => {
+      if (inFlightRef.current) return;
 
-    try {
-      const result = await runDemoEmergencyAnalysis(input);
-      setAnalysisResult(result);
-      onReportGenerated(result);
-      window.setTimeout(() => {
-        resultsHeadingRef.current?.focus();
-      }, 50);
-    } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : 'Failed to prepare demonstration analysis.',
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+      inFlightRef.current = true;
+      lastInputRef.current = input;
+      setIsSubmitting(true);
+      setSubmitError(null);
+
+      try {
+        const result = await analyzeEmergency(input);
+        setAnalysisResult(result);
+        onReportGenerated(result);
+        window.setTimeout(() => {
+          resultsHeadingRef.current?.focus();
+        }, 50);
+      } catch (error) {
+        setSubmitError(formatAnalyzeError(error));
+      } finally {
+        inFlightRef.current = false;
+        setIsSubmitting(false);
+      }
+    },
+    [onReportGenerated],
+  );
+
+  const handleRetry = useCallback(async () => {
+    if (!lastInputRef.current) return;
+    await executeAnalysis(lastInputRef.current);
+  }, [executeAnalysis]);
 
   return (
     <div className="space-y-8 px-4 py-8 sm:px-6 lg:px-8">
@@ -57,8 +88,8 @@ export function AnalyzePage({
           Analyze an Emergency Situation
         </h1>
         <p className="max-w-3xl text-sm leading-relaxed text-slate-600">
-          Enter incident details in English or Hindi, attach scene photos, or capture a voice note
-          to generate a structured demonstration triage brief.
+          Submit English, Hindi, or mixed Hinglish emergency descriptions, scene photos, or voice
+          recordings for structured Google Gemini triage analysis.
         </p>
       </div>
 
@@ -66,7 +97,8 @@ export function AnalyzePage({
         initialCategoryHint={initialCategoryHint}
         isSubmitting={isSubmitting}
         submitError={submitError}
-        onSubmit={handleSubmit}
+        onSubmit={executeAnalysis}
+        onRetry={handleRetry}
       />
 
       {analysisResult && (

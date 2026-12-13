@@ -6,21 +6,26 @@ import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { applySecurityMiddleware } from './middleware/security.js';
-import { apiRouter } from './routes/index.js';
+import { createApiRouter } from './routes/index.js';
+import type { GeminiContentClient } from './services/geminiService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export interface CreateAppOptions {
+  geminiClient?: GeminiContentClient;
+}
+
 /**
  * Creates and configures the Express application instance.
  */
-export function createApp(): Express {
+export function createApp(options?: CreateAppOptions): Express {
   const app = express();
 
   applySecurityMiddleware(app);
   app.use(express.json({ limit: '100kb' }));
 
-  app.use('/api', apiRouter);
+  app.use('/api', createApiRouter(options?.geminiClient));
   app.use('/api', notFoundHandler);
 
   if (env.NODE_ENV === 'production') {

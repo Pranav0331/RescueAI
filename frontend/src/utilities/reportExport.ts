@@ -1,63 +1,98 @@
 import type { EmergencyAnalysisResult } from '../types/emergency';
+import { generateReportPdfBlob } from './pdfExport';
 
 export function formatReportAsText(report: EmergencyAnalysisResult): string {
   const lines: string[] = [
-    'RESCUEAI EMERGENCY BRIEF (PHASE 2 DEMONSTRATION PREVIEW)',
+    'RESCUEAI STRUCTURED EMERGENCY BRIEF (AI-ASSISTED TRIAGE)',
     '====================================================================',
-    `Notice: Generated with demonstration rules. Live Gemini AI integration is pending Phase 3.`,
-    `Report ID: ${report.id}`,
-    `Generated: ${report.createdAt}`,
-    `Classification: ${report.classification}`,
-    `Urgency Level: ${report.urgency}`,
+    `Incident Reference ID: ${report.id}`,
+    `Created At: ${report.createdAt}`,
+    `Incident Title: ${report.incidentTitle}`,
+    `Category: ${report.classification}`,
+    `Urgency Level: ${report.urgency} (Assessment Status: ${report.assessmentStatus})`,
+    `User-Provided Location: ${report.locationProvided ?? 'Not specified'}`,
     `Language: ${report.language === 'hi' ? 'Hindi (hi)' : 'English (en)'}`,
-    `Location Provided: ${report.locationProvided ?? 'Not specified'}`,
+    `AI Model: ${report.modelUsed}`,
     '',
     'SITUATION SUMMARY',
     '-----------------',
     report.situationSummary,
     '',
+    'USER-REPORTED FACTS',
+    '-------------------',
+    ...report.reportedFacts.map((item) => `- ${item}`),
+    '',
+    'EVIDENCE OBSERVATIONS',
+    '---------------------',
+    ...report.observations.map((obs) => `- ${obs}`),
+    '',
+    'AI INFERENCES (NOT CONFIRMED FACTS)',
+    '-----------------------------------',
+    ...report.aiInferences.map((inf) => `- ${inf}`),
+    '',
     'POTENTIAL RISKS',
     '---------------',
     ...report.potentialRisks.map((risk) => `- ${risk}`),
     '',
-    'STEP-BY-STEP ACTION PLAN',
-    '------------------------',
+    'IMMEDIATE SAFETY PRECAUTIONS',
+    '----------------------------',
+    ...report.immediateSafetyPrecautions.map((item) => `- ${item}`),
+    '',
+    'RECOMMENDED PRIORITIZED ACTIONS',
+    '-------------------------------',
     ...report.actionPlan.map((step, index) => `${index + 1}. ${step}`),
     '',
-    'MISSING INFORMATION & UNCERTAINTY WARNINGS',
-    '------------------------------------------',
-    ...report.uncertaintyWarnings.map((warning) => `! ${warning}`),
+    'RELEVANT VERIFIED RESOURCES (CURATED INDIA DIRECTORY)',
+    '-----------------------------------------------------',
+    ...(report.matchedVerifiedResources.length > 0
+      ? report.matchedVerifiedResources.map(
+          (res) =>
+            `- ${res.serviceName} (${res.category}) | Call: ${res.contactNumber} | Coverage: ${res.coverageArea} | Source: ${res.sourceUrl} (Verified: ${res.verificationDate})`,
+        )
+      : ['- Dial 112 (India Unified Emergency Number) for immediate Police, Fire, or Ambulance dispatch.']),
     '',
-    'RECOMMENDED RESOURCE GUIDANCE (LIVE DIRECTORY PENDING PHASE 3)',
-    '--------------------------------------------------------------',
-    ...report.recommendedResources.map(
-      (resource) => `- ${resource.title} (${resource.category}): ${resource.guidance}`,
-    ),
+    'MISSING INFORMATION',
+    '-------------------',
+    ...report.missingInformation.map((item) => `? ${item}`),
     '',
-    'SAFETY DISCLAIMER: RescueAI is an informational triage aid and does not replace official emergency dispatch.',
+    'UNVERIFIED CLAIMS & UNCERTAINTIES',
+    '---------------------------------',
+    ...report.uncertaintiesAndClaims.map((item) => `! ${item}`),
+    '',
+    'AI-GENERATED REPORT DISCLAIMER',
+    '------------------------------',
+    report.safetyNotice,
   ];
 
   return lines.join('\n');
 }
 
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function downloadReportFile(
   report: EmergencyAnalysisResult,
-  format: 'txt' | 'json',
+  format: 'txt' | 'json' | 'pdf',
 ): void {
+  if (format === 'pdf') {
+    const pdfBlob = generateReportPdfBlob(report);
+    triggerBlobDownload(pdfBlob, `rescueai-report-${report.id}.pdf`);
+    return;
+  }
+
   const content =
     format === 'json' ? JSON.stringify(report, null, 2) : formatReportAsText(report);
   const mimeType = format === 'json' ? 'application/json' : 'text/plain;charset=utf-8';
   const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `rescueai-report-${report.id}.${format}`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `rescueai-report-${report.id}.${format}`);
 }
 
 export async function shareOrCopyReport(
@@ -68,7 +103,7 @@ export async function shareOrCopyReport(
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       await navigator.share({
-        title: `RescueAI Brief: ${report.classification} (${report.urgency})`,
+        title: `RescueAI Brief: ${report.incidentTitle} (${report.urgency})`,
         text,
       });
       return 'shared';
@@ -76,7 +111,6 @@ export async function shareOrCopyReport(
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw error;
       }
-      // Fall back to clipboard copy when Web Share is rejected or unsupported for text
     }
   }
 

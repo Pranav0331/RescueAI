@@ -6,10 +6,11 @@ import { z } from 'zod';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load root .env when running from either repo root or backend workspace
+// Load root .env first (primary), then backend/.env as fallback
 const rootEnvPath = path.resolve(__dirname, '../../../.env');
+const backendEnvPath = path.resolve(__dirname, '../../.env');
 dotenv.config({ path: rootEnvPath });
-dotenv.config();
+dotenv.config({ path: backendEnvPath });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -20,6 +21,12 @@ const envSchema = z.object({
     .trim()
     .optional()
     .transform((val) => (val && val.length > 0 ? val : undefined)),
+  GEMINI_MODEL: z
+    .string()
+    .trim()
+    .min(1)
+    .default('gemini-2.5-flash'),
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(3000).max(120000).default(25000),
 });
 
 const parsed = envSchema.safeParse(process.env);

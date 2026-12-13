@@ -9,8 +9,22 @@ describe('App navigation', () => {
   });
 
   it('navigates cleanly across Overview, Analyze, Resources, Reports, and About', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/resources')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              source: 'curated-verified-india-directory',
+              count: 0,
+              resources: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+
+      return Promise.resolve(
         new Response(
           JSON.stringify({
             status: 'ok',
@@ -19,18 +33,17 @@ describe('App navigation', () => {
             environment: 'test',
             timestamp: '2026-12-13T04:00:00.000Z',
             uptimeSeconds: 10,
-            geminiConfigured: false,
+            geminiConfigured: true,
+            geminiModel: 'gemini-2.5-flash',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
-      ),
-    );
+      );
+    });
 
     render(<App />);
 
-    expect(
-      await screen.findByText('Backend connected'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Backend connected')).toBeInTheDocument();
 
     expect(
       screen.getByRole('heading', {
@@ -41,9 +54,9 @@ describe('App navigation', () => {
 
     fireEvent.click(screen.getByRole('link', { name: /^Resources$/i }));
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
-        name: /Emergency Response Guidance & Directory Architecture/i,
+        name: /Official Emergency Contacts & Nearby Facility Search/i,
       }),
     ).toBeInTheDocument();
 

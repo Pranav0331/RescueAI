@@ -19,6 +19,7 @@ describe('LandingPage', () => {
           timestamp: '2026-12-13T04:00:00.000Z',
           uptimeSeconds: 12.5,
           geminiConfigured: false,
+          geminiModel: 'gemini-2.5-flash',
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       ),
@@ -49,7 +50,7 @@ describe('LandingPage', () => {
     });
 
     expect(screen.getByText('RescueAI API (v0.1.0)')).toBeInTheDocument();
-    expect(screen.getByText('Not configured yet (Phase 2)')).toBeInTheDocument();
+    expect(screen.getByText('Not configured (GEMINI_API_KEY missing)')).toBeInTheDocument();
     expect(mockFetch).toHaveBeenCalledWith('/api/health', expect.any(Object));
   });
 
@@ -66,6 +67,7 @@ describe('LandingPage', () => {
             timestamp: '2026-12-13T04:05:00.000Z',
             uptimeSeconds: 20,
             geminiConfigured: true,
+            geminiModel: 'gemini-2.5-flash',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
@@ -83,6 +85,6 @@ describe('LandingPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Backend connected')).toBeInTheDocument();
     });
-    expect(screen.getByText('Configured on server')).toBeInTheDocument();
+    expect(screen.getByText('Configured on server (gemini-2.5-flash)')).toBeInTheDocument();
   });
 });

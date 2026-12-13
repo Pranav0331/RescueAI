@@ -6,4 +6,5 @@ export interface HealthStatus {
   timestamp: string;
   uptimeSeconds: number;
   geminiConfigured: boolean;
+  geminiModel: string;
 }

@@ -273,14 +273,14 @@ export function AppShell({
                 </nav>
               </div>
 
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
-                <div className="flex items-center gap-2 font-semibold">
-                  <ShieldCheck className="h-4 w-4 text-amber-700" aria-hidden="true" />
-                  <span>Phase 2 Demonstration Mode</span>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-800">
+                <div className="flex items-center gap-2 font-semibold text-slate-950">
+                  <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                  <span>Actionable Triage Ready</span>
                 </div>
-                <p className="mt-1.5 leading-relaxed text-amber-900">
-                  UI workflows and multimodal input capture are active. Gemini API reasoning and
-                  live verified resource directories connect in Phase 3.
+                <p className="mt-1.5 leading-relaxed text-slate-600">
+                  Gemini multimodal triage, curated verified India emergency contacts, and
+                  exportable PDF/JSON briefs active.
                 </p>
               </div>
             </div>
@@ -300,10 +300,10 @@ export function AppShell({
               <span>RescueAI — Intelligent Emergency Response System</span>
             </div>
             <p className="max-w-2xl text-xs leading-relaxed text-slate-600">
-              Safety Disclaimer: RescueAI is an informational triage and reporting tool. It does not
-              replace official emergency dispatchers (such as 112, 911, or local ambulance/fire
-              services). Phase 2 displays clearly labeled demonstration analysis data prior to
-              Phase 3 Gemini API integration.
+              Safety Disclaimer: RescueAI is an AI-assisted triage and reporting tool. It does not
+              diagnose medical conditions, guarantee safety, or replace official emergency
+              dispatchers (such as 112, 911, or local ambulance/fire services). In immediate danger,
+              seek professional emergency help without waiting for AI analysis.
             </p>
           </div>
 

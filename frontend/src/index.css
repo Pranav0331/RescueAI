@@ -39,3 +39,23 @@
 .nav-drawer-dialog::backdrop {
   background: rgb(11 21 40 / 0.65);
 }
+
+@media print {
+  header,
+  aside,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  main {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}

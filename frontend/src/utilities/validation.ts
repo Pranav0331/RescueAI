@@ -1,9 +1,20 @@
 import type { EmergencyAnalysisInput } from '../types/emergency';
 
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const ALLOWED_AUDIO_TYPES = [
+  'audio/webm',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/ogg',
+] as const;
+
 export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+export const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024;
 export const MAX_IMAGES_COUNT = 4;
-export const MIN_DESCRIPTION_LENGTH = 15;
+export const MIN_DESCRIPTION_LENGTH = 3;
 export const MAX_DESCRIPTION_LENGTH = 4000;
 export const MAX_LOCATION_LENGTH = 160;
 
@@ -17,8 +28,25 @@ export function validateImageFile(file: File): string | null {
   if (!ALLOWED_IMAGE_TYPES.includes(file.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
     return `${file.name}: Only PNG, JPEG, or WebP images are supported.`;
   }
+  if (file.size <= 0) {
+    return `${file.name}: File is empty.`;
+  }
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     return `${file.name}: File exceeds the 10 MB size limit.`;
+  }
+  return null;
+}
+
+export function validateAudioFile(file: File): string | null {
+  const baseType = file.type.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!ALLOWED_AUDIO_TYPES.includes(baseType as (typeof ALLOWED_AUDIO_TYPES)[number])) {
+    return `${file.name}: Supported audio formats are WebM, MP4, MP3, WAV, and OGG.`;
+  }
+  if (file.size <= 0) {
+    return `${file.name}: Audio file is empty.`;
+  }
+  if (file.size > MAX_AUDIO_SIZE_BYTES) {
+    return `${file.name}: Audio file exceeds the 15 MB size limit.`;
   }
   return null;
 }
@@ -30,9 +58,13 @@ export function validateAnalysisInput(input: EmergencyAnalysisInput): AnalysisFo
 
   if (!trimmedDescription && !hasAttachments) {
     errors.description =
-      'Provide an emergency description, or attach an image or voice recording.';
-  } else if (trimmedDescription.length > 0 && trimmedDescription.length < MIN_DESCRIPTION_LENGTH) {
-    errors.description = `Please enter at least ${MIN_DESCRIPTION_LENGTH} characters so responders have actionable context.`;
+      'Provide an emergency description, or attach an image or voice/audio recording.';
+  } else if (
+    trimmedDescription.length > 0 &&
+    trimmedDescription.length < MIN_DESCRIPTION_LENGTH &&
+    !hasAttachments
+  ) {
+    errors.description = `Please enter at least ${MIN_DESCRIPTION_LENGTH} characters so the report can be analyzed.`;
   } else if (trimmedDescription.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.`;
   }

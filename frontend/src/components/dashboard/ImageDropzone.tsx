@@ -46,6 +46,7 @@ export function ImageDropzone({
 
       accepted.push({
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
         fileName: file.name,
         mimeType: file.type,
         sizeBytes: file.size,

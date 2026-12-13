@@ -93,23 +93,23 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
 
           <li className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
             <span className="text-xs font-bold tracking-wide text-emerald-800 uppercase">
-              Phase 2 · Current
+              Phase 3 · Complete
             </span>
-            <p className="mt-1 text-sm font-bold text-slate-900">Frontend Experience &amp; Inputs</p>
+            <p className="mt-1 text-sm font-bold text-slate-900">Gemini Multimodal Integration</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-700">
-              Landing page, multimodal intake dashboard (text, image preview, voice recording),
-              demonstration results UI, and exportable reports.
+              Server-side Google Gemini analysis over text, images, and audio with schema-validated
+              structured output and prompt-injection safeguards.
             </p>
           </li>
 
-          <li className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <span className="text-xs font-bold tracking-wide text-slate-600 uppercase">
-              Phase 3 · Upcoming
+          <li className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <span className="text-xs font-bold tracking-wide text-emerald-800 uppercase">
+              Phase 4 · Current
             </span>
-            <p className="mt-1 text-sm font-bold text-slate-900">Gemini AI &amp; Live Directory</p>
+            <p className="mt-1 text-sm font-bold text-slate-900">Action Center &amp; Verified Directory</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-700">
-              Server-side Gemini multimodal analysis, audio transcription, verified regional resource
-              lookup, and persistent report sharing.
+              Curated India emergency contacts (112 ERSS), safety guardrails, location-based map
+              links, interactive checklists, redaction, and Hindi-capable PDF/JSON export.
             </p>
           </li>
         </ol>

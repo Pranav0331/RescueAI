@@ -132,7 +132,9 @@ export function ConnectionStatusCard({
                 Gemini Key Status
               </dt>
               <dd className="mt-1 text-sm font-semibold text-slate-900">
-                {health.geminiConfigured ? 'Configured on server' : 'Not configured yet (Phase 2)'}
+                {health.geminiConfigured
+                  ? `Configured on server${health.geminiModel ? ` (${health.geminiModel})` : ''}`
+                  : 'Not configured (GEMINI_API_KEY missing)'}
               </dd>
             </div>
 

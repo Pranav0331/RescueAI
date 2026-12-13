@@ -1,4 +1,4 @@
-import { AlertOctagon, AlertTriangle, Info, ShieldAlert } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, HelpCircle, Info, ShieldAlert } from 'lucide-react';
 import type { UrgencyLevel } from '../../types/emergency';
 
 interface UrgencyBadgeProps {
@@ -32,6 +32,11 @@ const URGENCY_STYLES: Record<
     classes: 'border-red-300 bg-red-50 text-red-900',
     label: 'Critical Urgency',
     icon: AlertOctagon,
+  },
+  'Assessment Incomplete': {
+    classes: 'border-slate-400 bg-slate-100 text-slate-900',
+    label: 'Assessment Incomplete',
+    icon: HelpCircle,
   },
 };
 

@@ -6,6 +6,7 @@ export interface HealthStatus {
   timestamp: string;
   uptimeSeconds: number;
   geminiConfigured: boolean;
+  geminiModel?: string;
 }
 
 export type ConnectionState = 'checking' | 'connected' | 'disconnected';

@@ -1,0 +1,228 @@
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app.js';
+import type { GeminiContentClient } from '../services/geminiService.js';
+
+const VALID_PNG_BUFFER = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+const VALID_WEBM_BUFFER = Buffer.from([
+  0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01,
+]);
+
+function buildValidMockGeminiResponse(overrides?: Record<string, unknown>) {
+  return JSON.stringify({
+    incidentTitle: 'Two-Vehicle Highway Collision Reported',
+    classification: 'Road Accident',
+    urgency: 'High',
+    assessmentStatus: 'Complete',
+    situationSummary:
+      'User reported a two-vehicle collision near the flyover exit with traffic buildup.',
+    reportedFacts: [
+      'User text states two cars collided near the flyover exit.',
+      'User reports one car is smoking.',
+    ],
+    observations: [
+      '1 PNG image and 1 WebM audio clip were supplied for inspection.',
+    ],
+    aiInferences: [
+      'AI inference: Smoke and stopped vehicles indicate high secondary collision risk.',
+    ],
+    potentialRisks: [
+      'Secondary collision risk from approaching traffic.',
+      'Potential vehicle fire if smoke escalates.',
+    ],
+    immediateSafetyPrecautions: [
+      'Keep bystanders clear of active lanes and the smoking engine.',
+      'Do not move injured individuals unless immediate fire danger exists.',
+    ],
+    actionPlan: [
+      'Call 112 or official local emergency medical and traffic police services immediately.',
+      'Move uninjured occupants behind a roadside barrier.',
+      'Share exact flyover exit direction with responders.',
+    ],
+    recommendedServiceTypes: [
+      {
+        serviceType: 'Emergency Medical Services (Ambulance)',
+        reason: 'Assess reported occupant disorientation and potential trauma.',
+        priority: 'Immediate',
+      },
+      {
+        serviceType: 'Traffic & Highway Police',
+        reason: 'Secure crash perimeter and manage oncoming lane traffic.',
+        priority: 'Immediate',
+      },
+    ],
+    missingInformation: [
+      'Exact number of injured occupants.',
+      'Confirmed mile/kilometer marker.',
+    ],
+    uncertaintiesAndClaims: [
+      'Smoke cause is unverified (steam vs engine fire).',
+    ],
+    structuredReport: {
+      incidentTitle: 'Two-Vehicle Highway Collision Reported',
+      category: 'Road Accident',
+      urgency: 'High',
+      locationSummary: 'Reported near eastbound flyover exit',
+      executiveSummary:
+        'User-reported two-vehicle collision requiring immediate official traffic and EMS dispatch.',
+      keyFactsReported: ['Two vehicles collided', 'One car reported smoking'],
+      aiInferences: ['High risk of secondary traffic collision'],
+      immediateActions: ['Call 112 immediately', 'Clear active traffic lanes'],
+      recommendedServices: ['Emergency Medical Services (Ambulance)', 'Traffic & Highway Police'],
+    },
+    ...overrides,
+  });
+}
+
+describe('POST /api/analyze (Mocked Gemini Client)', () => {
+  it('processes multimodal text, image, and audio inputs and returns validated JSON + verified resources', async () => {
+    const generateContent = vi.fn().mockResolvedValue({
+      text: buildValidMockGeminiResponse(),
+    });
+    const mockClient: GeminiContentClient = { generateContent };
+    const app = createApp({ geminiClient: mockClient });
+
+    const response = await request(app)
+      .post('/api/analyze')
+      .field('description', 'Two cars collided near flyover exit, one car smoking')
+      .field('language', 'en')
+      .field('location', 'NH-48 Ring Road Flyover Exit')
+      .field('audioDurationSeconds', '6')
+      .attach('images', VALID_PNG_BUFFER, {
+        filename: 'scene.png',
+        contentType: 'image/png',
+      })
+      .attach('audio', VALID_WEBM_BUFFER, {
+        filename: 'voice.webm',
+        contentType: 'audio/webm',
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.source).toBe('gemini');
+    expect(response.body.classification).toBe('Road Accident');
+    expect(response.body.urgency).toBe('High');
+    expect(response.body.assessmentStatus).toBe('Complete');
+    expect(response.body.reportedFacts).toHaveLength(2);
+    expect(response.body.aiInferences).toHaveLength(1);
+    expect(response.body.matchedVerifiedResources.length).toBeGreaterThanOrEqual(2);
+    expect(response.body.matchedVerifiedResources[0].contactNumber).toBe('112');
+    expect(response.body.modalitiesUsed).toEqual({
+      hasText: true,
+      imageCount: 1,
+      hasAudio: true,
+    });
+    expect(response.body.safetyNotice).toContain('Safety Notice');
+
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    const callArgs = generateContent.mock.calls[0]?.[0];
+    expect(callArgs.contents[0].parts).toHaveLength(3);
+    expect(callArgs.contents[0].parts[1]).toEqual({
+      inlineData: {
+        mimeType: 'image/png',
+        data: VALID_PNG_BUFFER.toString('base64'),
+      },
+    });
+    expect(callArgs.contents[0].parts[2]).toEqual({
+      inlineData: {
+        mimeType: 'audio/webm',
+        data: VALID_WEBM_BUFFER.toString('base64'),
+      },
+    });
+  });
+
+  it('rejects empty submissions with 400 VALIDATION_ERROR', async () => {
+    const mockClient: GeminiContentClient = {
+      generateContent: vi.fn(),
+    };
+    const app = createApp({ geminiClient: mockClient });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: '   ',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects invalid image MIME types and spoofed file signatures', async () => {
+    const mockClient: GeminiContentClient = {
+      generateContent: vi.fn(),
+    };
+    const app = createApp({ geminiClient: mockClient });
+
+    const invalidTypeRes = await request(app)
+      .post('/api/analyze')
+      .field('description', 'Road accident description')
+      .attach('images', Buffer.from('plain text'), {
+        filename: 'note.txt',
+        contentType: 'text/plain',
+      });
+
+    expect(invalidTypeRes.status).toBe(400);
+    expect(invalidTypeRes.body.error.code).toBe('INVALID_IMAGE_TYPE');
+
+    const spoofedSigRes = await request(app)
+      .post('/api/analyze')
+      .field('description', 'Road accident description')
+      .attach('images', Buffer.from('<script>alert(1)</script>'), {
+        filename: 'evil.png',
+        contentType: 'image/png',
+      });
+
+    expect(spoofedSigRes.status).toBe(400);
+    expect(spoofedSigRes.body.error.code).toBe('INVALID_IMAGE_SIGNATURE');
+  });
+
+  it('maps Gemini rate limit errors to 429 AI_RATE_LIMITED without mocking success', async () => {
+    const rateLimitError = Object.assign(new Error('RESOURCE_EXHAUSTED'), { status: 429 });
+    const mockClient: GeminiContentClient = {
+      generateContent: vi.fn().mockRejectedValue(rateLimitError),
+    };
+    const app = createApp({ geminiClient: mockClient });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Flood water entering homes',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.body.error.code).toBe('AI_RATE_LIMITED');
+  });
+
+  it('maps malformed Gemini JSON responses to 502 AI_INVALID_RESPONSE', async () => {
+    const mockClient: GeminiContentClient = {
+      generateContent: vi.fn().mockResolvedValue({ text: 'not valid json {' }),
+    };
+    const app = createApp({ geminiClient: mockClient });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Medical emergency reported',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('AI_INVALID_RESPONSE');
+  });
+
+  it('maps AbortError timeouts to 504 AI_TIMEOUT', async () => {
+    const abortErr = new Error('The operation was aborted');
+    abortErr.name = 'AbortError';
+    const mockClient: GeminiContentClient = {
+      generateContent: vi.fn().mockRejectedValue(abortErr),
+    };
+    const app = createApp({ geminiClient: mockClient });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Gas leak odor in alley',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(504);
+    expect(response.body.error.code).toBe('AI_TIMEOUT');
+  });
+});

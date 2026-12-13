@@ -13,5 +13,6 @@ export function getHealthStatus(): HealthStatus {
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.round(process.uptime() * 100) / 100,
     geminiConfigured: isGeminiConfigured(),
+    geminiModel: env.GEMINI_MODEL,
   };
 }

@@ -1,4 +1,5 @@
-import { AlertCircle, Mic, Square, Trash2 } from 'lucide-react';
+import { AlertCircle, Mic, Square, Trash2, Upload } from 'lucide-react';
+import { useRef } from 'react';
 import type { UseVoiceRecorderResult } from '../../hooks/useVoiceRecorder';
 import { formatDuration, formatFileSize } from '../../utilities/formatters';
 
@@ -15,38 +16,67 @@ export function VoiceRecorderPanel({ recorder }: VoiceRecorderPanelProps) {
     isSupported,
     startRecording,
     stopRecording,
+    attachAudioFile,
     clearRecording,
   } = recorder;
+
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
-            Voice Note Capture (Optional)
+            Voice Note or Audio Upload (Optional)
           </h3>
           <p className="mt-0.5 text-xs text-slate-600">
-            Record spoken emergency context directly in your browser. Audio stays local in Phase 2.
+            Record microphone audio or attach WebM, MP4, MP3, WAV, or OGG (max 15 MB) for Gemini analysis.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={audioFileInputRef}
+            type="file"
+            accept="audio/webm,audio/mp4,audio/mpeg,audio/mp3,audio/wav,audio/ogg"
+            aria-label="Upload audio file"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                attachAudioFile(file);
+              }
+              event.target.value = '';
+            }}
+            className="sr-only"
+          />
+
           {status !== 'recording' && (
-            <button
-              type="button"
-              onClick={() => void startRecording()}
-              disabled={status === 'requesting' || !isSupported}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Mic className="h-4 w-4 text-red-600" aria-hidden="true" />
-              <span>
-                {status === 'requesting'
-                  ? 'Requesting mic...'
-                  : recording
-                    ? 'Record again'
-                    : 'Start voice note'}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => void startRecording()}
+                disabled={status === 'requesting' || !isSupported}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Mic className="h-4 w-4 text-red-600" aria-hidden="true" />
+                <span>
+                  {status === 'requesting'
+                    ? 'Requesting mic...'
+                    : recording
+                      ? 'Record again'
+                      : 'Start voice note'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => audioFileInputRef.current?.click()}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-100"
+              >
+                <Upload className="h-4 w-4 text-slate-600" aria-hidden="true" />
+                <span>Upload audio</span>
+              </button>
+            </>
           )}
 
           {status === 'recording' && (
@@ -72,7 +102,7 @@ export function VoiceRecorderPanel({ recorder }: VoiceRecorderPanelProps) {
 
         {!isSupported && (
           <p className="text-xs text-slate-600">
-            Microphone recording is unavailable in this browser environment. Please use text or image upload instead.
+            Live microphone capture is unavailable in this browser. You can upload an audio file or use text/image inputs.
           </p>
         )}
 
@@ -90,7 +120,10 @@ export function VoiceRecorderPanel({ recorder }: VoiceRecorderPanelProps) {
           <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:flex-row sm:items-center">
             <div className="flex-1">
               <p className="mb-1.5 text-xs font-medium text-slate-700">
-                Recorded audio ({formatDuration(recording.durationSeconds)} ·{' '}
+                {recording.fileName} (
+                {recording.durationSeconds > 0
+                  ? `${formatDuration(recording.durationSeconds)} · `
+                  : ''}
                 {formatFileSize(recording.sizeBytes)})
               </p>
               <audio controls src={recording.blobUrl} className="h-9 w-full">
@@ -100,7 +133,7 @@ export function VoiceRecorderPanel({ recorder }: VoiceRecorderPanelProps) {
             <button
               type="button"
               onClick={clearRecording}
-              aria-label="Remove voice recording"
+              aria-label="Remove audio attachment"
               className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-red-50 hover:text-red-700"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
