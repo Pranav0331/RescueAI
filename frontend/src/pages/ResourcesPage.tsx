@@ -1,13 +1,12 @@
 import {
   AlertCircle,
   Loader2,
-  LocateFixed,
-  MapPin,
   Search,
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { EmergencyQuickBar } from '../components/EmergencyQuickBar';
+import { LocationInputField } from '../components/dashboard/LocationInputField';
 import { NearbyMapsCard } from '../components/results/NearbyMapsCard';
 import { VerifiedResourceCard } from '../components/results/VerifiedResourceCard';
 import { useGeolocation } from '../hooks/useGeolocation';
@@ -130,53 +129,23 @@ export function ResourcesPage({ onNavigate }: ResourcesPageProps) {
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search 112, ambulance, highway, flood, women, child..."
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400"
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-500"
               />
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor={locationId} className="block text-xs font-semibold text-slate-800">
-                City, State, or Highway (Optional)
-              </label>
-              <button
-                type="button"
-                onClick={geolocation.requestLocation}
-                disabled={geolocation.status === 'requesting'}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline disabled:opacity-60"
-              >
-                <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {geolocation.status === 'requesting' ? 'Locating...' : 'Use GPS'}
-                </span>
-              </button>
-            </div>
-            <div className="relative">
-              <MapPin
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                id={locationId}
-                type="text"
-                value={locationText}
-                onChange={(event) => setLocationText(event.target.value)}
-                placeholder="e.g., Delhi, Mumbai, NH-48 Highway, Bengaluru..."
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400"
-              />
-            </div>
-          </div>
+          <LocationInputField
+            inputId={locationId}
+            label="City, State, or Highway (Optional)"
+            placeholder="e.g., Delhi, Mumbai, NH-48 Highway, Bengaluru..."
+            value={locationText}
+            onChange={setLocationText}
+            geolocation={geolocation}
+            gpsLabel="Use GPS"
+            gpsLoadingLabel="Locating..."
+            compact
+          />
         </div>
-
-        {geolocation.errorMessage && (
-          <p
-            role="status"
-            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950"
-          >
-            {geolocation.errorMessage}
-          </p>
-        )}
 
         <div className="space-y-2">
           <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">

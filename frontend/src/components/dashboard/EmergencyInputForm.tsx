@@ -1,8 +1,6 @@
 import {
   AlertCircle,
   Loader2,
-  LocateFixed,
-  MapPin,
   RefreshCw,
   Send,
   Shield,
@@ -31,6 +29,7 @@ import {
 import { formatFileSize } from '../../utilities/formatters';
 import { EmergencyQuickBar } from '../EmergencyQuickBar';
 import { ImageDropzone } from './ImageDropzone';
+import { LocationInputField } from './LocationInputField';
 import { VoiceRecorderPanel } from './VoiceRecorderPanel';
 
 interface EmergencyInputFormProps {
@@ -278,74 +277,26 @@ export function EmergencyInputForm({
         </div>
 
         {/* Optional Location + Optional Browser Geolocation */}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor={locationId} className="block text-sm font-semibold text-slate-900">
-              City, State, or Incident Location{' '}
-              <span className="font-normal text-slate-500">(Optional)</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={geolocation.requestLocation}
-              disabled={geolocation.status === 'requesting'}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
-            >
-              <LocateFixed className="h-3.5 w-3.5 text-red-700" aria-hidden="true" />
-              <span>
-                {geolocation.status === 'requesting'
-                  ? 'Detecting location...'
-                  : 'Use current GPS (Optional)'}
-              </span>
-            </button>
-          </div>
-
-          <div className="relative">
-            <MapPin
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              ref={locationRef}
-              id={locationId}
-              name="location"
-              type="text"
-              value={location}
-              aria-invalid={errors.location ? 'true' : undefined}
-              aria-describedby={errors.location ? locationErrorId : undefined}
-              placeholder="City, state, highway marker (e.g., NH-48), or landmark"
-              onChange={(event) => {
-                setLocation(event.target.value);
-                if (errors.location) {
-                  setErrors((prev) => ({ ...prev, location: undefined }));
-                }
-              }}
-              className={`min-h-12 w-full rounded-xl border bg-white py-2.5 pr-4 pl-10 text-base text-slate-900 placeholder:text-slate-500 sm:text-sm ${
-                errors.location ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-300'
-              }`}
-            />
-          </div>
-
-          {geolocation.errorMessage && (
-            <p
-              role="status"
-              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950"
-            >
-              {geolocation.errorMessage}
-            </p>
-          )}
-
-          {errors.location && (
-            <p
-              id={locationErrorId}
-              role="alert"
-              className="flex items-center gap-1.5 text-xs font-medium text-red-700"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{errors.location}</span>
-            </p>
-          )}
-        </div>
+        <LocationInputField
+          inputId={locationId}
+          errorId={locationErrorId}
+          inputRef={locationRef}
+          name="location"
+          label="City, State, or Incident Location"
+          optionalTag="(Optional)"
+          placeholder="City, state, highway marker (e.g., NH-48), or landmark"
+          value={location}
+          onChange={(nextValue) => {
+            setLocation(nextValue);
+            if (errors.location) {
+              setErrors((prev) => ({ ...prev, location: undefined }));
+            }
+          }}
+          geolocation={geolocation}
+          gpsLabel="Use current GPS (Optional)"
+          gpsLoadingLabel="Detecting location..."
+          validationError={errors.location}
+        />
 
         {/* Image Upload */}
         <ImageDropzone

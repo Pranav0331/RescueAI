@@ -36,8 +36,17 @@ export function getTotalMediaBytes(
   );
 }
 
+export function isAllowedImageType(mimeType: string): boolean {
+  return (ALLOWED_IMAGE_TYPES as readonly string[]).includes(mimeType);
+}
+
+export function isAllowedAudioType(mimeType: string): boolean {
+  const baseType = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return (ALLOWED_AUDIO_TYPES as readonly string[]).includes(baseType);
+}
+
 export function validateImageFile(file: File): string | null {
-  if (!ALLOWED_IMAGE_TYPES.includes(file.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
+  if (!isAllowedImageType(file.type)) {
     return `${file.name}: Only PNG, JPEG, or WebP images are supported.`;
   }
   if (file.size <= 0) {
@@ -50,8 +59,7 @@ export function validateImageFile(file: File): string | null {
 }
 
 export function validateAudioFile(file: File): string | null {
-  const baseType = file.type.split(';')[0]?.trim().toLowerCase() ?? '';
-  if (!ALLOWED_AUDIO_TYPES.includes(baseType as (typeof ALLOWED_AUDIO_TYPES)[number])) {
+  if (!isAllowedAudioType(file.type)) {
     return `${file.name}: Supported audio formats are WebM, MP4, MP3, WAV, and OGG.`;
   }
   if (file.size <= 0) {

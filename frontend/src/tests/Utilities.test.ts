@@ -8,6 +8,9 @@ import {
   formatUptime,
 } from '../utilities/formatters';
 import { optimizeImageForUpload } from '../utilities/imageCompression';
+import { apiPostFormData } from '../services/apiClient';
+import { analyzeEmergency } from '../services/analyzeService';
+import { clearResourceCache, fetchVerifiedResources } from '../services/resourceService';
 import { buildNearbyMapLinks } from '../utilities/locationHelpers';
 import { generateReportPdfBlob } from '../utilities/pdfExport';
 import { buildRedactedReport } from '../utilities/redaction';
@@ -174,7 +177,7 @@ describe('Frontend utilities coverage & export checks', () => {
       font: '16px sans-serif',
       fillRect: vi.fn(),
       fillText: vi.fn(),
-      measureText: vi.fn((text: string) => ({ width: text.length * 14 })),
+      measureText: vi.fn((text: string) => ({ width: text.length * 42 })),
     };
 
     const origCreateElement = document.createElement.bind(document);
@@ -190,9 +193,35 @@ describe('Frontend utilities coverage & export checks', () => {
       return origCreateElement(tag);
     });
 
-    const blob = generateReportPdfBlob(LONG_SAMPLE_RESULT);
+    const multiPageReport: EmergencyAnalysisResult = {
+      ...LONG_SAMPLE_RESULT,
+      actionPlan: Array.from(
+        { length: 18 },
+        (_, i) =>
+          `Action ${i + 1}: Coordinate evacuation with emergency teams around sector ${i + 1} and clear traffic congestion along feeder roads without obstruction.`,
+      ),
+    };
+
+    const blob = generateReportPdfBlob(multiPageReport);
     expect(blob.type).toBe('application/pdf');
-    expect(blob.size).toBeGreaterThan(200);
+    expect(blob.size).toBeGreaterThan(300);
+
+    // Fallback text PDF when page-2 canvas returns null context mid-render
+    let canvasCount = 0;
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        canvasCount += 1;
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => (canvasCount === 1 ? mockCtx : null),
+          toDataURL: () => `data:image/jpeg;base64,${fakeJpegBase64}`,
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    });
+    const partialFallback = generateReportPdfBlob(multiPageReport);
+    expect(partialFallback.type).toBe('application/pdf');
   });
 
   it('supports shareOrCopyReport (native share, AbortError rethrow, clipboard fallback) and text/json downloads', async () => {
@@ -251,6 +280,33 @@ describe('Frontend utilities coverage & export checks', () => {
     expect(compressed.type).toBe('image/jpeg');
     expect(compressed.size).toBeLessThan(largeFile.size);
 
+    // Return original file if compressed blob is larger than original or null
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage: vi.fn() }),
+          toBlob: (cb: BlobCallback) => cb(new Blob([new Uint8Array(largeBytes.length + 100)], { type: 'image/jpeg' })),
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    });
+    expect(await optimizeImageForUpload(largeFile)).toBe(largeFile);
+
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage: vi.fn() }),
+          toBlob: (cb: BlobCallback) => cb(null),
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    });
+    expect(await optimizeImageForUpload(largeFile)).toBe(largeFile);
+
     // Fallback cleanly when canvas getContext returns null or createImageBitmap rejects
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'canvas') {
@@ -279,5 +335,62 @@ describe('Frontend utilities coverage & export checks', () => {
     const fallbackBlob = generateReportPdfBlob(LONG_SAMPLE_RESULT);
     expect(fallbackBlob.type).toBe('application/pdf');
     expect(fallbackBlob.size).toBeGreaterThan(100);
+  });
+
+  it('handles apiClient timeouts, analyzeService multimodal FormData, resourceService filters, and audio validation', async () => {
+    expect(
+      validateAudioFile(new File(['bad'], 'clip.txt', { type: 'text/plain' })),
+    ).toMatch(/Supported audio formats/i);
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new DOMException('Timeout', 'AbortError'));
+    await expect(apiPostFormData('/api/analyze', new FormData())).rejects.toMatchObject({
+      code: 'CLIENT_TIMEOUT',
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(LONG_SAMPLE_RESULT), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await analyzeEmergency({
+      description: 'Road accident',
+      language: 'en',
+      location: 'Ring Road',
+      images: [
+        {
+          id: 'img-1',
+          file: new File([new Uint8Array(64)], 'scene.png', { type: 'image/png' }),
+          fileName: 'scene.png',
+          mimeType: 'image/png',
+          sizeBytes: 64,
+          previewUrl: 'blob:1',
+        },
+      ],
+      voiceRecording: {
+        blob: new Blob(['audio'], { type: 'audio/ogg' }),
+        blobUrl: 'blob:audio',
+        fileName: 'note.ogg',
+        mimeType: 'audio/ogg',
+        durationSeconds: 5,
+        sizeBytes: 5,
+      },
+    });
+
+    clearResourceCache();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ source: 'curated', count: 0, resources: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const res = await fetchVerifiedResources({
+      category: 'Police',
+      emergencyCategory: 'Road Accident',
+      search: 'highway',
+      location: 'NH-48',
+    });
+    expect(res.resources).toEqual([]);
   });
 });

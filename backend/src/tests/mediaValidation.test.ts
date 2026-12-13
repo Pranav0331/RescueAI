@@ -66,9 +66,25 @@ describe('mediaValidation & uploadAnalyzeMedia checks', () => {
     ).toThrow(/Unsupported image format/i);
   });
 
-  it('rejects short MP4/WebM headers cleanly', () => {
+  it('rejects invalid JPEG magic bytes and spoofed OGG/MP3/MP4 headers cleanly', () => {
+    expect(() =>
+      validateUploadedImage(makeMulterFile({ mimetype: 'image/jpeg', buffer: Buffer.from([0x00, 0x01, 0x02, 0x03]) })),
+    ).toThrow(/signature|does not match/i);
+
     expect(() =>
       validateUploadedAudio(makeMulterFile({ mimetype: 'audio/mp4', buffer: Buffer.from([1, 2, 3, 4]) })),
+    ).toThrow(/does not match/i);
+
+    expect(() =>
+      validateUploadedAudio(makeMulterFile({ mimetype: 'audio/mp4', buffer: Buffer.from('0000NOTF1234') })),
+    ).toThrow(/does not match/i);
+
+    expect(() =>
+      validateUploadedAudio(makeMulterFile({ mimetype: 'audio/ogg', buffer: Buffer.from('NOTOGG123456') })),
+    ).toThrow(/does not match/i);
+
+    expect(() =>
+      validateUploadedAudio(makeMulterFile({ mimetype: 'audio/mpeg', buffer: Buffer.from([0x00, 0x00, 0x00, 0x00]) })),
     ).toThrow(/does not match/i);
 
     expect(() =>

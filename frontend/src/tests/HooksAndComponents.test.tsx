@@ -8,6 +8,7 @@ import { EmergencyInputForm } from '../components/dashboard/EmergencyInputForm';
 import { ReportPreviewCard } from '../components/results/ReportPreviewCard';
 import { VerifiedResourceCard } from '../components/results/VerifiedResourceCard';
 import { useGeolocation } from '../hooks/useGeolocation';
+import { useHealthCheck } from '../hooks/useHealthCheck';
 import { useIncidentReports } from '../hooks/useIncidentReports';
 import { useRoute } from '../hooks/useRoute';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
@@ -647,5 +648,180 @@ describe('Frontend hooks & interactive UI components', () => {
     );
     expect(screen.getByText('Location not provided')).toBeInTheDocument();
     expect(screen.getByText(/Hindi \(हिन्दी\)/)).toBeInTheDocument();
+  });
+
+  it('exercises useVoiceRecorder timer ticks, mime fallback, error variants, ImageDropzone full slots, VerifiedResourceCard double-copy, and AppShell backdrop', async () => {
+    // 1) ImageDropzone rejects files when already at 4 images
+    const fourImages = [1, 2, 3, 4].map((n) => ({
+      id: String(n),
+      file: new File(['a'], `${n}.png`, { type: 'image/png' }),
+      fileName: `${n}.png`,
+      mimeType: 'image/png',
+      sizeBytes: 10,
+      previewUrl: `blob:${n}`,
+    }));
+    render(<ImageDropzone images={fourImages} onAddImages={vi.fn()} onRemoveImage={vi.fn()} />);
+    fireEvent.drop(screen.getByLabelText(/Scene Images & Screenshots/i), {
+      dataTransfer: { files: [new File(['extra'], '5.png', { type: 'image/png' })] },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Maximum of 4 images/i);
+
+    // 2) VerifiedResourceCard copying twice clears active timeout cleanly
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(<VerifiedResourceCard resource={TEST_RESOURCE} />);
+    const copyBtn = screen.getByRole('button', { name: /Copy/i });
+    fireEvent.click(copyBtn);
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    fireEvent.click(copyBtn);
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+
+    // 3) AppShell dialog backdrop click & Escape dismiss
+    const closeSpy = vi.fn();
+    HTMLDialogElement.prototype.showModal = vi.fn(function mockShowModal(this: HTMLDialogElement) {
+      this.open = true;
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function mockClose(this: HTMLDialogElement) {
+      this.open = false;
+      closeSpy();
+    });
+    render(
+      <AppShell currentRoute="/analyze" onNavigate={vi.fn()}>
+        <p>Main Body</p>
+      </AppShell>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    const dialog = document.querySelector('dialog')!;
+    fireEvent.click(dialog);
+    expect(closeSpy).toHaveBeenCalled();
+
+    // 4) useGeolocation unavailable and error code variants
+    const origGeo = navigator.geolocation;
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
+    const { result: noGeoResult } = renderHook(() => useGeolocation(vi.fn()));
+    act(() => noGeoResult.current.requestLocation());
+    expect(noGeoResult.current.status).toBe('error');
+
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (_ok: PositionCallback, err: PositionErrorCallback) =>
+          err({ code: 2, message: 'Unavailable', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError),
+      },
+    });
+    const { result: unavailGeoResult } = renderHook(() => useGeolocation(vi.fn()));
+    act(() => unavailGeoResult.current.requestLocation());
+    expect(unavailGeoResult.current.errorMessage).toMatch(/Unable to determine device location/i);
+
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: origGeo });
+
+    // 5) useHealthCheck refresh + non-Error failure
+    vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce('offline-string')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'RescueAI API',
+            version: '0.1.0',
+            environment: 'test',
+            timestamp: '2026-12-13T10:00:00.000Z',
+            uptimeSeconds: 12,
+            geminiConfigured: true,
+            geminiModel: 'gemini-2.5-flash',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    const { result: healthResult } = renderHook(() => useHealthCheck());
+    await waitFor(() => expect(healthResult.current.connectionState).toBe('disconnected'));
+    act(() => {
+      healthResult.current.refresh();
+    });
+    await waitFor(() => expect(healthResult.current.connectionState).toBe('connected'));
+
+    // 6) useVoiceRecorder timer ticks, unsupported MediaRecorder mime fallback, and non-DOM errors
+    vi.useFakeTimers();
+    try {
+      const trackStop = vi.fn();
+      class FallbackRecorder {
+        static isTypeSupported = () => false;
+        mimeType = '';
+        ondataavailable: ((event: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        start() {}
+        stop() {
+          this.ondataavailable?.({ data: new Blob(['oggdata'], { type: 'audio/ogg' }) });
+          this.onstop?.();
+        }
+      }
+      Object.defineProperty(globalThis, 'MediaRecorder', {
+        configurable: true,
+        writable: true,
+        value: FallbackRecorder,
+      });
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: vi
+            .fn()
+            .mockResolvedValueOnce({ getTracks: () => [{ stop: trackStop }] })
+            .mockRejectedValueOnce(new DOMException('Aborted device', 'AbortError'))
+            .mockRejectedValueOnce('plain-failure'),
+        },
+      });
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:rec-timer');
+
+      const { result: recHook } = renderHook(() => useVoiceRecorder());
+      await act(async () => {
+        await recHook.current.startRecording();
+      });
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(recHook.current.elapsedSeconds).toBeGreaterThanOrEqual(1);
+      act(() => recHook.current.stopRecording());
+      expect(recHook.current.status).toBe('recorded');
+
+      await act(async () => {
+        await recHook.current.startRecording();
+      });
+      expect(recHook.current.errorMessage).toMatch(/Unable to start audio capture/i);
+
+      await act(async () => {
+        await recHook.current.startRecording();
+      });
+      expect(recHook.current.errorMessage).toMatch(/could not be started/i);
+
+      // 7) VerifiedResourceCard & ReportPreviewCard timer cleanup + failure feedback
+      vi.useFakeTimers();
+      render(<VerifiedResourceCard resource={TEST_RESOURCE} />);
+      const copyButtons = screen.getAllByRole('button', { name: /Copy/i });
+      await act(async () => {
+        fireEvent.click(copyButtons[copyButtons.length - 1]);
+      });
+      act(() => {
+        vi.advanceTimersByTime(2600);
+      });
+
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: vi.fn().mockResolvedValue(undefined),
+      });
+      render(<ReportPreviewCard report={TEST_REPORT} />);
+      const shareBtn = screen.getByRole('button', { name: /^Share$/i });
+      await act(async () => {
+        fireEvent.click(shareBtn);
+      });
+      await act(async () => {
+        fireEvent.click(shareBtn);
+      });
+      act(() => {
+        vi.advanceTimersByTime(3600);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -20,13 +20,8 @@ resourceRoutes.get(
   '/',
   validateRequest({ query: resourceQuerySchema }),
   (req, res) => {
-    const query = req.query as z.infer<typeof resourceQuerySchema>;
-    const resources = queryVerifiedResources({
-      category: query.category,
-      emergencyCategory: query.emergencyCategory,
-      search: query.search,
-      location: query.location,
-    });
+    const query = resourceQuerySchema.parse(req.query);
+    const resources = queryVerifiedResources(query);
 
     res.status(200).json({
       source: 'curated-verified-india-directory',

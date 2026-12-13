@@ -2,7 +2,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { env } from '../config/env.js';
-import type { GeminiContentClient } from '../services/geminiService.js';
+import { analyzeEmergencyWithGemini, type GeminiContentClient } from '../services/geminiService.js';
 
 const VALID_PNG_BUFFER = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -578,5 +578,69 @@ describe('POST /api/analyze (Mocked Gemini Client)', () => {
       .send({ description: 'Fire alarm activated', language: 'en' });
     expect(errRes.status).toBe(502);
     expect(errRes.body.error.code).toBe('AI_SERVICE_ERROR');
+  });
+
+  it('aborts retry cleanly when timeout signal fires mid-backoff or remaining deadline < 3000ms', async () => {
+    const prevKey = env.GEMINI_API_KEY;
+    const prevTimeout = env.GEMINI_TIMEOUT_MS;
+    env.GEMINI_API_KEY = 'test-synthetic-key';
+
+    try {
+      // 1) Signal aborts during the 450ms backoff sleep
+      env.GEMINI_TIMEOUT_MS = 5000;
+      const customController = new AbortController();
+      vi.spyOn(globalThis, 'AbortController').mockImplementationOnce(function MockAbortController() {
+        return customController;
+      } as unknown as typeof AbortController);
+      const transientErr = Object.assign(new Error('Service unavailable'), { status: 503 });
+      const abortingClient: GeminiContentClient = {
+        generateContent: vi.fn().mockImplementation(async () => {
+          setTimeout(() => customController.abort(), 50);
+          throw transientErr;
+        }),
+      };
+
+      await expect(
+        analyzeEmergencyWithGemini(
+          { description: 'Road accident', language: 'en', location: '', images: [], audio: null },
+          abortingClient,
+        ),
+      ).rejects.toThrow(/temporarily experiencing high demand/i);
+      expect(abortingClient.generateContent).toHaveBeenCalledTimes(1);
+
+      // Also exercise non-record entry inside recommendedServiceTypes during schema validation
+      const invalidRecApp = createApp({
+        geminiClient: {
+          generateContent: vi.fn().mockResolvedValue({
+            text: buildValidMockGeminiResponse({
+              recommendedServiceTypes: ['invalid-non-record-entry'],
+            }),
+          }),
+        },
+      });
+      const invalidRecRes = await request(invalidRecApp)
+        .post('/api/analyze')
+        .send({ description: 'Road accident', language: 'en' });
+      expect(invalidRecRes.status).toBe(502);
+      expect(invalidRecRes.body.error.code).toBe('AI_INVALID_RESPONSE');
+
+      // 2) Remaining budget < 3000ms after primary retry skips fallback model
+      env.GEMINI_TIMEOUT_MS = 3100;
+      const exhaustedClient: GeminiContentClient = {
+        generateContent: vi.fn().mockRejectedValue(transientErr),
+      };
+
+      await expect(
+        analyzeEmergencyWithGemini(
+          { description: 'Road accident', language: 'en', location: '', images: [], audio: null },
+          exhaustedClient,
+        ),
+      ).rejects.toThrow(/temporarily experiencing high demand/i);
+      expect(exhaustedClient.generateContent).toHaveBeenCalledTimes(2);
+    } finally {
+      env.GEMINI_API_KEY = prevKey;
+      env.GEMINI_TIMEOUT_MS = prevTimeout;
+      vi.restoreAllMocks();
+    }
   });
 });

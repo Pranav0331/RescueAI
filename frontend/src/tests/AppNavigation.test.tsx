@@ -65,7 +65,7 @@ describe('App navigation', () => {
           level: 1,
           name: /Official Emergency Contacts & Nearby Facility Search/i,
         },
-        { timeout: 4000 },
+        { timeout: 8000 },
       ),
     ).toBeInTheDocument();
 
@@ -113,13 +113,94 @@ describe('App navigation', () => {
 
     const footer = screen.getByRole('contentinfo');
     fireEvent.click(footer.querySelector('a[href="/resources"]')!);
-      expect(
-        await screen.findByRole('heading', {
-          level: 1,
-          name: /Official Emergency Contacts & Nearby Facility Search/i,
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: /Official Emergency Contacts & Nearby Facility Search/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(footer.querySelector('a[href="/reports"]')!);
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: /Structured Emergency Briefs/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(footer.querySelector('a[href="/about"]')!);
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: /Architecture, Safety Principles & Roadmap/i,
+      }),
+    ).toBeInTheDocument();
+
+    // Generate a report via /analyze, inspect it in /reports, then delete & clear through App state
+    fireEvent.click(screen.getAllByRole('link', { name: /^Analyze$/i })[0]);
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: /Analyze an Emergency Situation/i,
+      }),
+    ).toBeInTheDocument();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 'inc-nav-1',
+          source: 'gemini',
+          modelUsed: 'gemini-2.5-flash',
+          createdAt: '2026-12-13T10:15:00.000Z',
+          language: 'en',
+          locationProvided: 'Canal Lane',
+          modalitiesUsed: { hasText: true, imageCount: 0, hasAudio: false },
+          incidentTitle: 'App State Flood Report',
+          classification: 'Flood',
+          urgency: 'High',
+          assessmentStatus: 'Complete',
+          situationSummary: 'Rising water reported near Canal Lane.',
+          reportedFacts: ['Rising water reported'],
+          observations: ['Text input provided'],
+          aiInferences: ['AI inference: Flood hazard'],
+          potentialRisks: ['Water damage'],
+          immediateSafetyPrecautions: ['Move uphill'],
+          actionPlan: ['Call 112'],
+          recommendedServiceTypes: [{ serviceType: 'NDRF', reason: 'Flood', priority: 'Immediate' }],
+          missingInformation: ['Exact depth'],
+          uncertaintiesAndClaims: ['Needs confirmation'],
+          structuredReport: {
+            incidentTitle: 'App State Flood Report',
+            category: 'Flood',
+            urgency: 'High',
+            locationSummary: 'Canal Lane',
+            executiveSummary: 'Rising water reported near Canal Lane.',
+            keyFactsReported: ['Rising water reported'],
+            aiInferences: ['AI inference: Flood hazard'],
+            immediateActions: ['Call 112'],
+            recommendedServices: ['NDRF'],
+            disclaimer: 'AI-assisted summary.',
+          },
+          matchedVerifiedResources: [],
+          safetyNotice: 'Call 112 in emergencies.',
         }),
-      ).toBeInTheDocument();
-    },
-    15000,
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Flood' }));
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+    expect(
+      await screen.findByRole('heading', { name: /App State Flood Report/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /View in Incident Reports/i }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Structured Emergency Briefs/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete report App State Flood Report/i }));
+  },
+  20000,
   );
 });

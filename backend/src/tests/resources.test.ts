@@ -67,5 +67,17 @@ describe('GET /api/resources', () => {
     const searchHighwayRes = await request(app).get('/api/resources').query({ search: 'highway' });
     expect(searchHighwayRes.status).toBe(200);
     expect(searchHighwayRes.body.resources.some((r: { contactNumber: string }) => r.contactNumber === '1033')).toBe(true);
+
+    const foodRes = await request(app).get('/api/resources').query({ emergencyCategory: 'Food Shortage' });
+    expect(foodRes.status).toBe(200);
+    expect(foodRes.body.resources.some((r: { contactNumber: string }) => r.contactNumber === '011-26701700')).toBe(true);
+
+    const floodNoLocRes = await request(app).get('/api/resources').query({ emergencyCategory: 'Flood' });
+    expect(floodNoLocRes.status).toBe(200);
+    expect(floodNoLocRes.body.resources[0].contactNumber).toBe('112');
+
+    const safetyRes = await request(app).get('/api/resources').query({ emergencyCategory: 'Public Safety', search: 'Women' });
+    expect(safetyRes.status).toBe(200);
+    expect(safetyRes.body.resources.length).toBeGreaterThanOrEqual(1);
   });
 });

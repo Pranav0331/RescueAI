@@ -4,9 +4,9 @@ import type { UploadedImage } from '../../types/emergency';
 import { formatFileSize } from '../../utilities/formatters';
 import { optimizeImageForUpload } from '../../utilities/imageCompression';
 import {
-  ALLOWED_IMAGE_TYPES,
   MAX_IMAGES_COUNT,
   MAX_RAW_IMAGE_BEFORE_COMPRESSION_BYTES,
+  isAllowedImageType,
   validateImageFile,
 } from '../../utilities/validation';
 
@@ -41,7 +41,7 @@ export function ImageDropzone({
     const errors: string[] = [];
 
     for (const rawFile of Array.from(fileList).slice(0, remainingSlots)) {
-      if (!ALLOWED_IMAGE_TYPES.includes(rawFile.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
+      if (!isAllowedImageType(rawFile.type)) {
         errors.push(`${rawFile.name}: Only PNG, JPEG, or WebP images are supported.`);
         continue;
       }

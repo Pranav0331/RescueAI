@@ -343,4 +343,43 @@ describe('AnalyzePage (Mocked /api/analyze Fetch)', () => {
       expect(alerts.some((el) => /GEMINI_API_KEY is not configured/i.test(el.textContent ?? ''))).toBe(false);
     });
   });
+
+  it('supports retry after failure, banner links to Reports & Resources, and dismissing error banners', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: { code: 'AI_SERVICE_UNAVAILABLE', message: 'Busy' } }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_API_RESPONSE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    const onNavigate = vi.fn();
+    render(<AnalyzePage onReportGenerated={vi.fn()} onNavigate={onNavigate} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Flood' }));
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Retry Analysis/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry Analysis/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Rising Floodwater Entering Ground-Floor Homes/i }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /View in Incident Reports/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Browse Full Directory/i }));
+    expect(onNavigate).toHaveBeenCalledWith('/reports');
+    expect(onNavigate).toHaveBeenCalledWith('/resources');
+  });
 });

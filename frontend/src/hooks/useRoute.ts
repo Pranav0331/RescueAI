@@ -18,19 +18,19 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   '/about': 'About RescueAI | RescueAI',
 };
 
+function isAppRoute(pathname: string): pathname is AppRoute {
+  return (VALID_ROUTES as readonly string[]).includes(pathname);
+}
+
 function parseRoute(pathname: string): AppRoute {
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-  if (VALID_ROUTES.includes(normalized as AppRoute)) {
-    return normalized as AppRoute;
-  }
-  return '/';
+  return isAppRoute(normalized) ? normalized : '/';
 }
 
 export interface UseRouteResult {
   currentRoute: AppRoute;
   selectedCategoryHint?: EmergencyCategory;
   navigate: (route: AppRoute, options?: { categoryHint?: EmergencyCategory }) => void;
-  clearCategoryHint: () => void;
 }
 
 export function useRoute(): UseRouteResult {
@@ -72,14 +72,9 @@ export function useRoute(): UseRouteResult {
     [],
   );
 
-  const clearCategoryHint = useCallback(() => {
-    setSelectedCategoryHint(undefined);
-  }, []);
-
   return {
     currentRoute,
     selectedCategoryHint,
     navigate,
-    clearCategoryHint,
   };
 }
