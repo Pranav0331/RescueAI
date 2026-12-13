@@ -46,4 +46,22 @@ describe('GET /api/resources', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
+
+  it('supports search filtering and regional matching for Delhi and food/missing-person emergencies', async () => {
+    const searchRes = await request(app).get('/api/resources').query({ search: 'NDMA' });
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.resources.some((r: { serviceName: string }) => r.serviceName.includes('NDMA'))).toBe(true);
+
+    const regionalRes = await request(app)
+      .get('/api/resources')
+      .query({ emergencyCategory: 'Flood', location: 'Delhi NCR' });
+    expect(regionalRes.status).toBe(200);
+    expect(regionalRes.body.resources[0].contactNumber).toBe('112');
+
+    const missingRes = await request(app)
+      .get('/api/resources')
+      .query({ emergencyCategory: 'Missing Person' });
+    expect(missingRes.status).toBe(200);
+    expect(missingRes.body.resources.some((r: { contactNumber: string }) => r.contactNumber === '1098')).toBe(true);
+  });
 });

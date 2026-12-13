@@ -87,7 +87,7 @@ export function ReportPreviewCard({ report }: ReportPreviewCardProps) {
             <h3 id="report-preview-heading" className="text-base font-bold text-slate-900">
               Smart Incident Report &amp; Export
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Download as Hindi-capable PDF or JSON, copy, share, print, or redact sensitive details first.
             </p>
           </div>
@@ -194,11 +194,10 @@ export function ReportPreviewCard({ report }: ReportPreviewCardProps) {
       </div>
 
       <pre
-        tabIndex={0}
         role="region"
         lang={activeReport.language}
         aria-label="Formatted emergency report content"
-        className="mt-4 max-h-96 overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-4 text-xs leading-relaxed text-slate-100"
+        className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-950 p-4 text-xs leading-relaxed text-slate-100"
       >
         <code>{previewContent}</code>
       </pre>

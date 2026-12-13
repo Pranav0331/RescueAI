@@ -127,7 +127,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
 
             <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-6 lg:col-span-5">
               <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">
-                Platform Readiness · Phase 4
+                Live Platform Capabilities
               </h2>
               <ul className="mt-4 space-y-3.5 text-sm text-slate-200">
                 <li className="flex items-start gap-3">

@@ -11,6 +11,12 @@ export interface VerifiedResourcesResponse {
   resources: VerifiedResource[];
 }
 
+const resourceQueryCache = new Map<string, VerifiedResourcesResponse>();
+
+export function clearResourceCache(): void {
+  resourceQueryCache.clear();
+}
+
 export async function fetchVerifiedResources(
   params?: {
     category?: ResourceCategory;
@@ -27,5 +33,15 @@ export async function fetchVerifiedResources(
   if (params?.location?.trim()) query.set('location', params.location.trim());
 
   const qs = query.toString();
-  return apiGet<VerifiedResourcesResponse>(`/api/resources${qs ? `?${qs}` : ''}`, signal);
+  const cached = resourceQueryCache.get(qs);
+  if (cached) {
+    return cached;
+  }
+
+  const data = await apiGet<VerifiedResourcesResponse>(
+    `/api/resources${qs ? `?${qs}` : ''}`,
+    signal,
+  );
+  resourceQueryCache.set(qs, data);
+  return data;
 }

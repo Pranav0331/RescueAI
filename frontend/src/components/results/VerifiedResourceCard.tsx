@@ -45,7 +45,7 @@ export function VerifiedResourceCard({ resource }: VerifiedResourceCardProps) {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-          <p className="text-xs font-medium text-slate-500">Primary Emergency Contact</p>
+          <p className="text-xs font-medium text-slate-600">Primary Emergency Contact</p>
           <p className="mt-0.5 text-lg font-bold tracking-tight text-slate-950">
             {resource.contactNumber}
           </p>
@@ -77,6 +77,7 @@ export function VerifiedResourceCard({ resource }: VerifiedResourceCardProps) {
           <button
             type="button"
             onClick={() => void handleCopyContact()}
+            aria-label={`Copy contact for ${resource.serviceName}`}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
           >
             {copied ? (
@@ -103,17 +104,20 @@ export function VerifiedResourceCard({ resource }: VerifiedResourceCardProps) {
           </a>
         </div>
 
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-slate-600">
           Source:{' '}
           <a
             href={resource.sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-slate-800"
+            className="underline hover:text-slate-900"
           >
             {resource.sourceUrl}
           </a>
         </p>
+        <span className="sr-only" aria-live="polite">
+          {copied ? `Copied contact number ${resource.contactNumber} to clipboard.` : ''}
+        </span>
       </div>
     </article>
   );

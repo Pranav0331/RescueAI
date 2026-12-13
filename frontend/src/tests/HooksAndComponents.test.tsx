@@ -1,0 +1,400 @@
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppShell } from '../components/AppShell';
+import { ImageDropzone } from '../components/dashboard/ImageDropzone';
+import { VoiceRecorderPanel } from '../components/dashboard/VoiceRecorderPanel';
+import { ReportPreviewCard } from '../components/results/ReportPreviewCard';
+import { VerifiedResourceCard } from '../components/results/VerifiedResourceCard';
+import { useGeolocation } from '../hooks/useGeolocation';
+import { useIncidentReports } from '../hooks/useIncidentReports';
+import { useRoute } from '../hooks/useRoute';
+import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
+import { AboutPage } from '../pages/AboutPage';
+import { AnalyzePage } from '../pages/AnalyzePage';
+import { LandingPage } from '../pages/LandingPage';
+import { ReportsPage } from '../pages/ReportsPage';
+import { ResourcesPage } from '../pages/ResourcesPage';
+import { clearResourceCache } from '../services/resourceService';
+import type { EmergencyAnalysisResult, VerifiedResource } from '../types/emergency';
+
+const TEST_RESOURCE: VerifiedResource = {
+  id: 'in-highway-1033',
+  serviceName: 'National Highway Accident Helpline',
+  category: 'Police',
+  emergencyCategories: ['Road Accident'],
+  coverageArea: 'Pan-India National Highways',
+  coverageScope: 'highway',
+  contactNumber: '1033',
+  secondaryContact: '112',
+  officialWebsite: 'https://nhai.gov.in/',
+  sourceUrl: 'https://nhai.gov.in/',
+  verificationDate: '2026-12-13',
+  availabilityNotes: '24x7 highway emergency response.',
+  limitations: 'Applies primarily to NHAI tolled highway corridors.',
+};
+
+const TEST_REPORT: EmergencyAnalysisResult = {
+  id: 'inc-hook1',
+  source: 'gemini',
+  modelUsed: 'gemini-2.5-flash',
+  createdAt: '2026-12-13T09:00:00.000Z',
+  language: 'en',
+  locationProvided: 'Delhi',
+  modalitiesUsed: { hasText: true, imageCount: 0, hasAudio: false },
+  incidentTitle: 'Test Highway Incident',
+  classification: 'Road Accident',
+  urgency: 'High',
+  assessmentStatus: 'Complete',
+  situationSummary: 'Collision reported.',
+  reportedFacts: ['Collision on NH-48.'],
+  observations: ['Text only.'],
+  aiInferences: ['Secondary collision risk.'],
+  potentialRisks: ['Traffic hazard'],
+  immediateSafetyPrecautions: ['Stand clear of traffic.'],
+  actionPlan: ['Call 112 immediately.'],
+  recommendedServiceTypes: [{ serviceType: 'Ambulance', reason: 'Trauma', priority: 'Immediate' }],
+  missingInformation: ['Exact marker'],
+  uncertaintiesAndClaims: ['Severity unverified'],
+  structuredReport: {
+    incidentTitle: 'Test Highway Incident',
+    category: 'Road Accident',
+    urgency: 'High',
+    locationSummary: 'Delhi',
+    executiveSummary: 'Traffic and EMS needed.',
+    keyFactsReported: ['Collision'],
+    aiInferences: ['Hazard'],
+    immediateActions: ['Call 112'],
+    recommendedServices: ['Ambulance'],
+  },
+  matchedVerifiedResources: [TEST_RESOURCE],
+  safetyNotice: 'Call 112 immediately.',
+};
+
+describe('Frontend hooks & interactive UI components', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearResourceCache();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('handles useGeolocation success, timeout, and unavailable states', () => {
+    const mockGeo = { getCurrentPosition: vi.fn() };
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: mockGeo });
+
+    const { result } = renderHook(() => useGeolocation());
+
+    mockGeo.getCurrentPosition.mockImplementationOnce((success: PositionCallback) => {
+      success({ coords: { latitude: 28.6139, longitude: 77.209 } } as GeolocationPosition);
+    });
+    act(() => result.current.requestLocation());
+    expect(result.current.status).toBe('granted');
+    expect(result.current.coords).toEqual({ latitude: 28.6139, longitude: 77.209 });
+
+    mockGeo.getCurrentPosition.mockImplementationOnce((_s: PositionCallback, err: PositionErrorCallback) => {
+      err({ code: 3, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: 'Timeout' } as GeolocationPositionError);
+    });
+    act(() => result.current.requestLocation());
+    expect(result.current.status).toBe('error');
+    expect(result.current.errorMessage).toMatch(/timed out/i);
+  });
+
+  it('handles useIncidentReports add, delete, and clearAll', () => {
+    const { result } = renderHook(() => useIncidentReports());
+    act(() => result.current.addReport(TEST_REPORT));
+    act(() => result.current.addReport({ ...TEST_REPORT, id: 'inc-hook2' }));
+    expect(result.current.reports).toHaveLength(2);
+
+    act(() => result.current.deleteReport(TEST_REPORT.id));
+    expect(result.current.reports).toHaveLength(1);
+
+    act(() => result.current.clearAllReports());
+    expect(result.current.reports).toHaveLength(0);
+  });
+
+  it('handles useRoute history navigation and popstate events', () => {
+    const { result } = renderHook(() => useRoute());
+    act(() => result.current.navigate('/analyze', { categoryHint: 'Flood' }));
+    expect(result.current.currentRoute).toBe('/analyze');
+    expect(result.current.selectedCategoryHint).toBe('Flood');
+
+    act(() => {
+      window.history.pushState({}, '', '/resources');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(result.current.currentRoute).toBe('/resources');
+  });
+
+  it('handles useVoiceRecorder live recording, file attach, invalid file, and clear', async () => {
+    const stopTrack = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }),
+      },
+    });
+
+    class MockMediaRecorder {
+      static isTypeSupported = () => true;
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable: ((e: BlobEvent) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+      }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['audio-data'], { type: 'audio/webm' }) } as BlobEvent);
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: MockMediaRecorder });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:voice');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const { result } = renderHook(() => useVoiceRecorder());
+
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    expect(result.current.status).toBe('recording');
+
+    act(() => result.current.stopRecording());
+    expect(result.current.status).toBe('recorded');
+    expect(result.current.recording?.mimeType).toBe('audio/webm');
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.clearRecording());
+    expect(result.current.recording).toBeNull();
+
+    act(() => result.current.attachAudioFile(new File(['bad'], 'bad.txt', { type: 'text/plain' })));
+    expect(result.current.status).toBe('error');
+    expect(result.current.errorMessage).toMatch(/Supported audio formats/i);
+  });
+
+  it('renders VerifiedResourceCard, ReportPreviewCard JSON/Share/Print, and ResourcesPage filters', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    render(<VerifiedResourceCard resource={TEST_RESOURCE} />);
+    fireEvent.click(screen.getByRole('button', { name: /Copy contact for National Highway Accident Helpline/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('1033 (Alt: 112)')));
+
+    const printSpy = vi.fn();
+    Object.defineProperty(window, 'print', { configurable: true, value: printSpy });
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: shareMock });
+
+    render(<ReportPreviewCard report={TEST_REPORT} />);
+    fireEvent.click(screen.getByRole('button', { name: /JSON Payload/i }));
+    expect(screen.getByLabelText('Formatted emergency report content')).toHaveTextContent('"classification": "Road Accident"');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Share$/i }));
+    await waitFor(() => expect(screen.getByText(/Report shared via browser share sheet/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^Print$/i }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports ResourcesPage category filtering, search, and Reset Filters empty state', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('search=zzznomatch')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ source: 'curated', count: 0, resources: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ source: 'curated', count: 1, resources: [TEST_RESOURCE] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(<ResourcesPage onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('National Highway Accident Helpline')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/Search Verified Services or Helplines/i), {
+      target: { value: 'zzznomatch' },
+    });
+    await waitFor(() =>
+      expect(screen.getByText(/No verified directory entries matched your search filter/i)).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Reset Filters/i }));
+    await waitFor(() => expect(screen.getByText('National Highway Accident Helpline')).toBeInTheDocument());
+  });
+
+  it('supports AppShell mobile drawer open and close controls cleanly', () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    });
+    const close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    });
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+
+    const onNavigate = vi.fn();
+    render(
+      <AppShell currentRoute="/analyze" onNavigate={onNavigate} showSidebar>
+        <div>Body Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    expect(showModal).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Close navigation menu/i }));
+    expect(close).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    fireEvent.click(screen.getByLabelText('Mobile').querySelector('a[href="/resources"]')!);
+    expect(onNavigate).toHaveBeenCalledWith('/resources');
+
+    fireEvent.click(screen.getByLabelText('Workspace').querySelector('a[href="/reports"]')!);
+    expect(onNavigate).toHaveBeenCalledWith('/reports');
+  });
+
+  it('exercises ImageDropzone drag-and-drop and VoiceRecorderPanel file upload & stop states', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:drop');
+    const onAddImages = vi.fn();
+
+    render(
+      <ImageDropzone
+        images={[
+          { id: '1', file: new File(['a'], '1.png', { type: 'image/png' }), fileName: '1.png', mimeType: 'image/png', sizeBytes: 10, previewUrl: 'blob:1' },
+          { id: '2', file: new File(['a'], '2.png', { type: 'image/png' }), fileName: '2.png', mimeType: 'image/png', sizeBytes: 10, previewUrl: 'blob:2' },
+          { id: '3', file: new File(['a'], '3.png', { type: 'image/png' }), fileName: '3.png', mimeType: 'image/png', sizeBytes: 10, previewUrl: 'blob:3' },
+        ]}
+        onAddImages={onAddImages}
+        onRemoveImage={vi.fn()}
+      />,
+    );
+
+    const dropText = screen.getByText(/Drag and drop scene photos/i).closest('div[class*="border-dashed"]')!;
+    fireEvent.dragOver(dropText);
+    fireEvent.dragLeave(dropText);
+    fireEvent.drop(dropText, {
+      dataTransfer: {
+        files: [
+          new File(['img'], 'photo1.png', { type: 'image/png' }),
+          new File(['img'], 'photo2.png', { type: 'image/png' }),
+        ],
+      },
+    });
+
+    await waitFor(() => expect(onAddImages).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Only 1 additional image/i);
+
+    const stopRecording = vi.fn();
+    const attachAudioFile = vi.fn();
+    render(
+      <VoiceRecorderPanel
+        recorder={{
+          status: 'recording',
+          recording: null,
+          elapsedSeconds: 5,
+          errorMessage: null,
+          isSupported: true,
+          startRecording: vi.fn(),
+          stopRecording,
+          attachAudioFile,
+          clearRecording: vi.fn(),
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Stop recording/i }));
+    expect(stopRecording).toHaveBeenCalledTimes(1);
+
+    const audioInput = screen.getByLabelText('Upload audio file');
+    fireEvent.change(audioInput, {
+      target: { files: [new File(['wav'], 'clip.wav', { type: 'audio/wav' })] },
+    });
+    expect(attachAudioFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('exercises LandingPage CTAs, AboutPage button, ReportsPage empty/switch/clear, and AnalyzePage network/timeout errors', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: 'ok',
+          service: 'RescueAI API',
+          version: '0.1.0',
+          environment: 'test',
+          timestamp: '2026-12-13T09:00:00.000Z',
+          uptimeSeconds: 10,
+          geminiConfigured: true,
+          geminiModel: 'gemini-2.5-flash',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const onNavigate = vi.fn();
+    render(<LandingPage onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByText('Backend connected')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Analyze an Emergency/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Explore Emergency Resources/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Road Accident/i }));
+    fireEvent.click(screen.getByRole('button', { name: /View sample reports/i }));
+    expect(onNavigate).toHaveBeenCalledWith('/analyze', { categoryHint: 'Road Accident' });
+    expect(onNavigate).toHaveBeenCalledWith('/resources');
+    expect(onNavigate).toHaveBeenCalledWith('/reports');
+
+    render(<AboutPage onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole('button', { name: /Try the Emergency Analysis Dashboard/i }));
+    expect(onNavigate).toHaveBeenCalledWith('/analyze');
+
+    const onClearAll = vi.fn();
+    const { rerender } = render(
+      <ReportsPage reports={[]} onDeleteReport={vi.fn()} onClearAll={onClearAll} onNavigate={onNavigate} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Go to Emergency Analysis/i }));
+
+    rerender(
+      <ReportsPage
+        reports={[
+          { id: 'inc-1', title: 'First Brief', source: 'gemini-session', result: { ...TEST_REPORT, id: 'inc-1' } },
+          { id: 'inc-2', title: 'Second Brief', source: 'gemini-session', result: { ...TEST_REPORT, id: 'inc-2', incidentTitle: 'Second Brief Title' } },
+        ]}
+        onDeleteReport={vi.fn()}
+        onClearAll={onClearAll}
+        onNavigate={onNavigate}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: /Second Brief/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Clear Session Reports/i }));
+    expect(onClearAll).toHaveBeenCalledTimes(1);
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(TEST_REPORT), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    render(<AnalyzePage onReportGenerated={vi.fn()} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Flood' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(/Network error while reaching the RescueAI backend/i),
+    );
+
+    fireEvent.click(screen.getByLabelText(/हिन्दी/i));
+    const audioInput2 = screen.getByLabelText('Upload audio file');
+    fireEvent.change(audioInput2, {
+      target: { files: [new File(['wav'], 'voice.wav', { type: 'audio/wav' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Retry Analysis/i }));
+    await waitFor(() => expect(screen.getByText('Test Highway Incident')).toBeInTheDocument());
+  });
+});

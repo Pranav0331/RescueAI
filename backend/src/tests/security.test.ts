@@ -22,4 +22,21 @@ describe('Security middleware regression checks', () => {
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('CORS_NOT_ALLOWED');
   });
+
+  it('returns 400 INVALID_JSON on malformed JSON payloads and 404 on unknown routes', async () => {
+    const badJsonRes = await request(app)
+      .post('/api/analyze')
+      .set('Content-Type', 'application/json')
+      .send('{"description":');
+
+    expect(badJsonRes.status).toBe(400);
+    expect(badJsonRes.body.error.code).toBe('INVALID_JSON');
+
+    const notFoundApi = await request(app).get('/api/does-not-exist');
+    expect(notFoundApi.status).toBe(404);
+    expect(notFoundApi.body.error.code).toBe('NOT_FOUND');
+
+    const notFoundRoot = await request(app).get('/unknown-route');
+    expect(notFoundRoot.status).toBe(404);
+  });
 });

@@ -127,6 +127,7 @@ export function VoiceRecorderPanel({ recorder }: VoiceRecorderPanelProps) {
                 {formatFileSize(recording.sizeBytes)})
               </p>
               <audio controls src={recording.blobUrl} className="h-9 w-full">
+                <track kind="captions" label="User voice recording" />
                 Your browser does not support audio playback.
               </audio>
             </div>

@@ -184,6 +184,7 @@ export function EmergencyInputForm({
                 <button
                   key={category}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => handleLoadSample(category)}
                   className={`inline-flex min-h-9 items-center rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     isSelected
@@ -236,7 +237,7 @@ export function EmergencyInputForm({
             <label htmlFor={descriptionId} className="block text-sm font-semibold text-slate-900">
               Emergency Description
             </label>
-            <span className="text-xs text-slate-500 tabular-nums">
+            <span className="text-xs text-slate-600 tabular-nums">
               {description.length} / {MAX_DESCRIPTION_LENGTH}
             </span>
           </div>
@@ -259,12 +260,12 @@ export function EmergencyInputForm({
                 setErrors((prev) => ({ ...prev, description: undefined }));
               }
             }}
-            className={`w-full rounded-xl border bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 sm:text-sm ${
+            className={`w-full rounded-xl border bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-500 sm:text-sm ${
               errors.description ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-300'
             }`}
           />
 
-          <p id={descriptionHelpId} className="text-xs text-slate-500">
+          <p id={descriptionHelpId} className="text-xs text-slate-600">
             Avoid entering personal IDs (Aadhaar, passwords, bank numbers). Insufficient details will be flagged as Assessment Incomplete rather than assumed safe.
           </p>
 
@@ -323,7 +324,7 @@ export function EmergencyInputForm({
                   setErrors((prev) => ({ ...prev, location: undefined }));
                 }
               }}
-              className={`min-h-12 w-full rounded-xl border bg-white py-2.5 pr-4 pl-10 text-base text-slate-900 placeholder:text-slate-400 sm:text-sm ${
+              className={`min-h-12 w-full rounded-xl border bg-white py-2.5 pr-4 pl-10 text-base text-slate-900 placeholder:text-slate-500 sm:text-sm ${
                 errors.location ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-300'
               }`}
             />
@@ -423,7 +424,7 @@ export function EmergencyInputForm({
         )}
 
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Location permission is optional. Call 112 above anytime without waiting.
           </p>
 

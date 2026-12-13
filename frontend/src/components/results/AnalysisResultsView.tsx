@@ -41,7 +41,7 @@ export function AnalysisResultsView({
   const completedCount = result.actionPlan.filter((_, idx) => Boolean(completedSteps[idx])).length;
 
   return (
-    <div className="space-y-6" aria-live="polite">
+    <div className="space-y-6">
       {/* Top Safety-Critical Header & Immediate Contacts */}
       <EmergencyQuickBar compact />
 
@@ -101,14 +101,14 @@ export function AnalysisResultsView({
             </h3>
           </div>
 
-          <div className="text-right text-xs text-slate-500">
+          <div className="text-right text-xs text-slate-600">
             <p className="font-mono">Ref: {result.id}</p>
             <p className="mt-0.5">{formatDateTime(result.createdAt)}</p>
           </div>
         </div>
 
         <div className="mt-4 space-y-2">
-          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+          <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
             Situation Summary
           </p>
           <p
@@ -148,7 +148,10 @@ export function AnalysisResultsView({
                 Prioritized Action Checklist
               </h3>
             </div>
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+            <span
+              aria-live="polite"
+              className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums"
+            >
               {completedCount} / {result.actionPlan.length} completed
             </span>
           </div>

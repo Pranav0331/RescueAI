@@ -2,9 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 
+import { clearResourceCache } from '../services/resourceService';
+
 describe('App navigation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    clearResourceCache();
     window.history.pushState({}, '', '/');
   });
 
@@ -62,7 +65,7 @@ describe('App navigation', () => {
 
     fireEvent.click(screen.getAllByRole('link', { name: /^Reports$/i })[0]);
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: /Structured Emergency Briefs/i,
       }),
@@ -79,7 +82,7 @@ describe('App navigation', () => {
 
     fireEvent.click(screen.getAllByRole('link', { name: /^Analyze$/i })[0]);
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: /Analyze an Emergency Situation/i,
       }),

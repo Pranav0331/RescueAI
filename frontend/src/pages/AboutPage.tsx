@@ -17,19 +17,19 @@ const ARCHITECTURE_PILLARS = [
   {
     title: 'Server-Side Credential Isolation',
     description:
-      'All future Gemini API calls run exclusively through the Express backend using server-side environment variables—never exposed in browser bundles.',
+      'All Gemini API calls execute exclusively through the Express backend and serverless API handler using server-side environment variables—never exposed in browser bundles.',
     icon: ShieldCheck,
   },
   {
     title: 'Multimodal Triage Pipeline',
     description:
-      'Designed to combine unstructured text, scene photos, and voice audio into transparent urgency levels, risks, action steps, and uncertainty warnings.',
+      'Combines unstructured English, Hindi, and Hinglish text, scene photos, and voice audio into transparent urgency levels, safety warnings, action checklists, and shareable briefs.',
     icon: Cpu,
   },
   {
-    title: 'Cloud Run Ready Deployment',
+    title: 'Serverless & Container Portable',
     description:
-      'Built as a lean TypeScript workspace with a single-container multi-stage Dockerfile serving both /api/* endpoints and static frontend assets.',
+      'Built as a lean TypeScript workspace deployed on Vercel Serverless Functions alongside a Cloud Run-compatible multi-stage Dockerfile.',
     icon: Cloud,
   },
 ] as const;
@@ -71,45 +71,45 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         })}
       </div>
 
-      {/* Phase Roadmap */}
+      {/* Architecture Milestones */}
       <section
         aria-labelledby="roadmap-heading"
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
       >
         <h2 id="roadmap-heading" className="text-lg font-bold text-slate-900">
-          Delivery Phases
+          System Capabilities
         </h2>
         <ol className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <li className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
             <span className="text-xs font-bold tracking-wide text-emerald-800 uppercase">
-              Phase 1 · Complete
+              Active · Foundation &amp; Security
             </span>
-            <p className="mt-1 text-sm font-bold text-slate-900">Secure Foundation</p>
+            <p className="mt-1 text-sm font-bold text-slate-900">Hardened Full-Stack API</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-700">
-              React + Vite + Express + TypeScript workspace, `/api/health`, security middleware, Zod
-              validation, and Cloud Run Dockerfile.
+              React + Vite + Express + TypeScript workspace, `/api/health`, Helmet/CORS/rate limiting,
+              Zod validation, magic-byte file verification, and Cloud Run + Vercel parity.
             </p>
           </li>
 
           <li className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
             <span className="text-xs font-bold tracking-wide text-emerald-800 uppercase">
-              Phase 3 · Complete
+              Active · Multimodal AI
             </span>
-            <p className="mt-1 text-sm font-bold text-slate-900">Gemini Multimodal Integration</p>
+            <p className="mt-1 text-sm font-bold text-slate-900">Gemini Analysis &amp; Guardrails</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-700">
-              Server-side Google Gemini analysis over text, images, and audio with schema-validated
-              structured output and prompt-injection safeguards.
+              Server-side Google Gemini analysis with model fallback, prompt-injection defense, safety
+              guardrails, and explicit separation of reported facts vs. AI inferences.
             </p>
           </li>
 
           <li className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
             <span className="text-xs font-bold tracking-wide text-emerald-800 uppercase">
-              Phase 4 · Current
+              Active · Response &amp; Export
             </span>
             <p className="mt-1 text-sm font-bold text-slate-900">Action Center &amp; Verified Directory</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-700">
-              Curated India emergency contacts (112 ERSS), safety guardrails, location-based map
-              links, interactive checklists, redaction, and Hindi-capable PDF/JSON export.
+              Curated India emergency contacts (112 ERSS), optional location-based map search,
+              interactive checklists, redaction, and Hindi-capable PDF/JSON/share exports.
             </p>
           </li>
         </ol>

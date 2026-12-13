@@ -42,11 +42,14 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const drawerRef = useRef<HTMLDialogElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const openDrawer = () => {
     const dialog = drawerRef.current;
     if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
       dialog.showModal();
+      closeButtonRef.current?.focus();
     }
   };
 
@@ -54,6 +57,7 @@ export function AppShell({
     const dialog = drawerRef.current;
     if (dialog && typeof dialog.close === 'function' && dialog.open) {
       dialog.close();
+      menuButtonRef.current?.focus();
     }
   };
 
@@ -146,6 +150,7 @@ export function AppShell({
             </a>
 
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={openDrawer}
               aria-label="Open navigation menu"
@@ -172,10 +177,10 @@ export function AppShell({
                 <span className="text-base font-bold text-white">RescueAI</span>
               </div>
               <button
+                ref={closeButtonRef}
                 type="button"
                 onClick={closeDrawer}
                 aria-label="Close navigation menu"
-                autoFocus
                 className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -229,7 +234,7 @@ export function AppShell({
           >
             <div className="space-y-6">
               <div>
-                <p className="px-3 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                <p className="px-3 text-xs font-semibold tracking-wider text-slate-600 uppercase">
                   Operations Workspace
                 </p>
                 <nav aria-label="Workspace" className="mt-3 space-y-1">
@@ -253,7 +258,7 @@ export function AppShell({
                       >
                         <Icon
                           className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            isCurrent ? 'text-red-400' : 'text-slate-500'
+                            isCurrent ? 'text-red-400' : 'text-slate-600'
                           }`}
                           aria-hidden="true"
                         />
@@ -261,7 +266,7 @@ export function AppShell({
                           <span className="block text-sm font-semibold">{item.label}</span>
                           <span
                             className={`block text-xs ${
-                              isCurrent ? 'text-slate-300' : 'text-slate-500'
+                              isCurrent ? 'text-slate-300' : 'text-slate-600'
                             }`}
                           >
                             {item.shortDescription}

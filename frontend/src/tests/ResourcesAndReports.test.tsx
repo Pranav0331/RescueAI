@@ -39,9 +39,12 @@ const SAMPLE_RESOURCES_RESPONSE = {
   ],
 };
 
+import { clearResourceCache } from '../services/resourceService';
+
 describe('ResourcesPage & ReportsPage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    clearResourceCache();
   });
 
   it('loads verified resources from /api/resources and renders official source links', async () => {

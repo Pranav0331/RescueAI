@@ -29,7 +29,8 @@ RescueAI is a multimodal emergency triage, verified resource matching, and struc
 - [API Endpoint Documentation](#api-endpoint-documentation)
 - [Verified Emergency Resource Directory (India)](#verified-emergency-resource-directory-india)
 - [Security, Privacy & AI Safety](#security-privacy--ai-safety)
-- [Testing & Verification Results](#testing--verification-results)
+- [Testing, Performance & Accessibility Results](#testing-performance--accessibility-results)
+- [Judging Criteria Alignment](#judging-criteria-alignment-promptwars-x-nexora)
 - [Screenshots](#screenshots)
 - [Vercel & Cloud Run Deployment](#vercel--cloud-run-deployment)
 - [Future Improvements](#future-improvements)
@@ -74,18 +75,18 @@ RescueAI pairs **Google Gemini (`gemini-2.5-flash`)** multimodal reasoning with 
 | **Backend** | Node.js 22+, Express 4, TypeScript, Multer 2 (`memoryStorage`), Zod 4 |
 | **AI Engine** | Official `@google/genai` SDK (`3.9.0`), `gemini-2.5-flash` |
 | **Security Middleware** | Helmet (CSP), CORS allowlist, `express-rate-limit`, magic-byte file verification |
-| **Testing & Quality** | Vitest 5, Supertest, React Testing Library, jsdom, ESLint 9, TypeScript strict mode |
-| **Container & Hosting** | Multi-stage Alpine `Dockerfile`, Google Cloud Run target |
+| **Testing & Quality** | Vitest 5 (`@vitest/coverage-v8`), Supertest, React Testing Library, `axe-core` (WCAG 2.2 AA), ESLint 9 (`eslint-plugin-jsx-a11y`), TypeScript strict mode |
+| **Hosting & Container** | Vercel Serverless Hosting (live at `rescueai-pi.vercel.app`) + multi-stage Alpine `Dockerfile` (Google Cloud Run compatible) |
 
 ## Gemini API Integration & Multimodal Capabilities
 
-- **Backend-Only Execution**: All calls to Google Gemini execute in [`backend/src/services/geminiService.ts`](backend/src/services/geminiService.ts) using `GEMINI_API_KEY` loaded exclusively on the server.
-- **Configurable Model & Timeout**: Defaults to `gemini-2.5-flash` (`GEMINI_MODEL`) with an `AbortController` timeout (`GEMINI_TIMEOUT_MS=25000`) and a single 600 ms retry on transient upstream `500`/`503` responses.
-- **Schema-Enforced Structured Output**: Uses `responseMimeType: "application/json"` and `responseJsonSchema`, validated at runtime with Zod (`geminiAnalysisPayloadSchema`) before passing through deterministic safety checks (`enforceSafetyGuardrails`).
+- **Backend-Only Execution**: All calls to Google Gemini execute in [`backend/src/services/geminiService.ts`](backend/src/services/geminiService.ts) using `GEMINI_API_KEY` loaded exclusively on the server via `v1beta`.
+- **Configurable Model, Retry & Automatic Fallback**: Defaults to `gemini-2.5-flash` (`GEMINI_MODEL`) with an `AbortController` timeout (`GEMINI_TIMEOUT_MS=25000`), a `450 ms` retry on transient upstream `5xx`/network errors, and automatic fallback to `gemini-2.5-flash-lite` (`GEMINI_FALLBACK_MODEL`) during high-demand `503` spikes.
+- **Schema-Enforced Structured Output**: Uses `responseMimeType: "application/json"` and `responseJsonSchema`, fenced-JSON extraction, safe bounds normalization, safety-block detection (`promptFeedback.blockReason` / `finishReason` mapped to `422 AI_SAFETY_BLOCKED`), and strict Zod runtime validation (`geminiAnalysisPayloadSchema`) before deterministic safety guardrails (`enforceSafetyGuardrails`).
 - **Multimodal Inputs Supported**:
   - **Text**: Up to 4,000 characters in English, Hindi, or mixed Hinglish.
-  - **Images**: Up to 4 PNG, JPEG, or WebP files (max 10 MB each), verified by MIME type and binary magic bytes.
-  - **Audio**: Browser-recorded voice notes or uploaded WebM, MP4, MP3/MPEG, WAV, or OGG files (max 15 MB, up to 300 seconds metadata), verified by binary file signatures.
+  - **Images**: Up to 4 PNG, JPEG, or WebP files (large raster images auto-compressed in the browser; `4 MB` combined media limit on Vercel Serverless), verified by MIME type and binary magic bytes.
+  - **Audio**: Browser-recorded voice notes or uploaded WebM, MP4, MP3/MPEG, WAV, or OGG files (within the `4 MB` combined Vercel serverless media limit; up to 15 MB standalone Node/Cloud Run and 300 seconds metadata), verified by binary file signatures.
 - **Bilingual Output**: Generates structured analysis prose in either English (`en`) or Hindi Devanagari (`hi`), and exports crisp Hindi/English PDFs via native browser `<canvas>` font shaping ([`pdfExport.ts`](frontend/src/utilities/pdfExport.ts)).
 
 ## System Architecture
@@ -124,7 +125,7 @@ RescueAI/
 │   │   ├── middleware/      # Helmet CSP, CORS, rate limiting, Multer upload, Zod validation, errors
 │   │   ├── routes/          # /api/health, /api/analyze, /api/resources
 │   │   ├── services/        # Gemini API integration, safety guardrails, health service
-│   │   ├── tests/           # Vitest + Supertest backend test suites (20 tests)
+│   │   ├── tests/           # Vitest + Supertest backend test suites (36 tests)
 │   │   ├── types/           # TypeScript interfaces & Zod payload schemas
 │   │   ├── utilities/       # AppError, redacted logger, binary magic-byte media validators
 │   │   ├── app.ts           # Express app factory & production static frontend serving
@@ -139,7 +140,7 @@ RescueAI/
 │   │   ├── hooks/           # useHealthCheck, useRoute, useVoiceRecorder, useGeolocation, useIncidentReports
 │   │   ├── pages/           # LandingPage, AnalyzePage, ResourcesPage, ReportsPage, AboutPage
 │   │   ├── services/        # apiClient, analyzeService, healthService, resourceService
-│   │   ├── tests/           # Vitest + Testing Library frontend test suites (12 tests)
+│   │   ├── tests/           # Vitest + RTL + axe-core frontend test suites (32 tests)
 │   │   ├── types/           # Frontend TypeScript types
 │   │   └── utilities/       # Formatters, validation, redaction, PDF & report export, location links
 │   ├── index.html
@@ -187,7 +188,8 @@ cp .env.example .env
 | `PORT` | No | `8080` | Express server port (`0.0.0.0:PORT`) |
 | `CORS_ORIGIN` | No | `http://localhost:5173` (dev) | Comma-separated CORS allowlist (empty in production for same-origin serving) |
 | `GEMINI_API_KEY` | Yes (for `/api/analyze`) | — | Server-side Google Gemini API key (never prefix with `VITE_`) |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model ID supporting multimodal + JSON schema |
+| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Primary Gemini model ID supporting multimodal + JSON schema |
+| `GEMINI_FALLBACK_MODEL` | No | `gemini-2.5-flash-lite` | Automatic fallback Gemini model used if primary encounters transient `503` unavailability |
 | `GEMINI_TIMEOUT_MS` | No | `25000` | Upstream Gemini timeout in milliseconds (`3000`–`120000`) |
 | `VITE_API_BASE_URL` | No | `""` | Optional frontend API origin override; defaults to Vite `/api` proxy in dev |
 
@@ -202,8 +204,12 @@ npm run typecheck
 npm run lint
 npm run build
 
-# Run all automated unit & integration tests (32 tests total)
+# Run all automated unit & integration tests (68 tests total: 36 backend + 32 frontend)
 npm test
+
+# Measure V8 code coverage
+npx --workspace=backend vitest run --coverage
+npx --workspace=frontend vitest run --coverage
 
 # Run compiled production server (serves frontend/dist + /api/* on PORT)
 NODE_ENV=production npm start
@@ -232,9 +238,9 @@ Returns service health, active Gemini model name, and non-sensitive configuratio
 Accepts `multipart/form-data` (or JSON for text-only requests) and returns a schema-validated, safety-guarded emergency brief alongside matched verified resources.
 
 - **Form Fields**: `description` (max 4,000 chars), `language` (`en` | `hi`), `location` (optional, max 160 chars), `categoryHint` (optional), `audioDurationSeconds` (optional, max 300s).
-- **Files**: `images` (up to 4 PNG/JPEG/WebP files, max 10 MB each), `audio` (1 WebM/MP4/MP3/WAV/OGG file, max 15 MB).
+- **Files**: `images` (up to 4 PNG/JPEG/WebP files) and `audio` (1 WebM/MP4/MP3/WAV/OGG file), capped at **`4 MB` combined media** in Vercel serverless deployments (`10 MB` image / `15 MB` audio max in standalone Node/Cloud Run).
 - **Rate Limit**: 20 requests/minute per IP (`429 RATE_LIMIT_EXCEEDED`).
-- **Error Codes**: `400 VALIDATION_ERROR` / `INVALID_IMAGE_TYPE` / `INVALID_IMAGE_SIGNATURE` / `INVALID_AUDIO_TYPE`, `413 FILE_TOO_LARGE`, `429 AI_RATE_LIMITED`, `502 AI_INVALID_RESPONSE`, `503 GEMINI_NOT_CONFIGURED`, `504 AI_TIMEOUT`.
+- **Error Codes**: `400 VALIDATION_ERROR` / `INVALID_IMAGE_TYPE` / `INVALID_IMAGE_SIGNATURE` / `INVALID_AUDIO_TYPE` / `AI_UNSUPPORTED_INPUT`, `413 PAYLOAD_TOO_LARGE` / `FILE_TOO_LARGE`, `422 AI_SAFETY_BLOCKED`, `429 AI_RATE_LIMITED`, `502 AI_INVALID_RESPONSE` / `AI_AUTHENTICATION_ERROR`, `503 GEMINI_NOT_CONFIGURED` / `AI_SERVICE_UNAVAILABLE`, `504 AI_TIMEOUT`.
 
 ### `GET /api/resources`
 Returns curated verified emergency contacts for India with optional query filters:
@@ -269,20 +275,31 @@ All entries in [`backend/src/data/verifiedResources.ts`](backend/src/data/verifi
 - **Prompt Injection & Safety Guardrails**: User text and location are enclosed inside `<UNTRUSTED_USER_REPORT>` tags. Post-processing (`safetyGuard.ts`) removes flare/open-flame suggestions near fuel leaks or crashes, blocks dangerous untrained rescue directives, enforces Step 1 emergency dispatch for High/Critical incidents, and converts sparse/ambiguous inputs into `Assessment Incomplete` instead of `Low`.
 - **AI Limitations**: RescueAI is an informational triage aid—not a medical diagnostic tool, emergency dispatch replacement, or guarantee of safety. Reports remain in browser session memory only and can be redacted or deleted before sharing.
 
-## Testing & Verification Results
+## Testing, Performance & Accessibility Results
 
-All automated checks passed after final code edits (`32 passed, 0 failed`, `0` npm vulnerabilities):
+All automated checks passed (`68 / 68` tests, `0` ESLint/a11y errors, `0` npm vulnerabilities):
 
-| Check | Command | Scope & Result |
+| Check | Command | Scope & Measured Result |
 | :--- | :--- | :--- |
-| **Typecheck** | `npm run typecheck` | Backend + Frontend strict TypeScript: **Passed** |
-| **Lint** | `npm run lint` | ESLint 9 across entire repo: **Passed (0 errors/warnings)** |
-| **Production Build** | `npm run build` | Compiled `backend/dist` + Vite `frontend/dist` (`98.40 kB` gzip main + `2.49 kB` gzip PDF chunk): **Passed** |
-| **Backend Tests** | `npm test --workspace=backend` | 7 files, **23 / 23 passed** (safety guardrails, mocked Gemini multimodal/errors, Vercel serverless handler, curated directory, security CSP/CORS, validation, health) |
-| **Frontend Tests** | `npm test --workspace=frontend` | 4 files, **12 / 12 passed** (landing page, analysis dashboard, checklist/redaction/PDF/JSON exports, denied GPS/mic, resources & reports) |
-| **Security Audit** | `npm audit` | **0 vulnerabilities** across 445 packages |
-| **Live Production Checks (`https://rescueai-pi.vercel.app/`)** | `GET /api/health`, `GET /api/resources`, `POST /api/analyze` | Verified live `200 OK` on all SPA routes (`/`, `/analyze`, `/resources`, `/reports`, `/about`), `/api/health`, `/api/resources` (`11` entries), and live `gemini-2.5-flash` responses for English road accident (`Critical`), Hindi flood (`High`), PNG image + text (`Critical`), spoken 16 kHz WAV audio (`High`), insufficient info (`Assessment Incomplete`), and `400` upload rejection; zero keys exposed in JS bundle |
-| **Production Server Check** | `NODE_ENV=production PORT=8091 node backend/dist/server.js` | Verified `200 OK` on `/api/health`, `/api/resources`, `/`, `/analyze`, `/resources` with production CSP headers |
+| **Typecheck** | `npm run typecheck` | Backend, Frontend & `api/tsconfig.json` strict TypeScript: **Passed** |
+| **Lint & A11y** | `npm run lint` | ESLint 9 + `eslint-plugin-jsx-a11y` (`recommended`) across entire repo: **Passed (0 errors/warnings)** |
+| **Production Build** | `npm run build` | Route-split initial bundle reduced from `336.92 kB` (`99.22 kB` gzip) -> **`257.12 kB` (`79.81 kB` gzip)** (`-19.6%` gzip); lazy chunks load on demand (`AnalyzePage` `30.31 kB`, `AnalysisResultsView` `23.78 kB`, `pdfExport` `5.76 kB`) |
+| **Backend Tests & Coverage** | `npx --workspace=backend vitest run --coverage` | 8 files, **36 / 36 passed** — **90.41% statements / 91.76% lines / 83.09% branches / 87.67% functions** |
+| **Frontend Tests & Coverage** | `npx --workspace=frontend vitest run --coverage` | 7 files, **32 / 32 passed** — **88.81% statements / 90.89% lines / 76.00% branches / 88.41% functions** |
+| **WCAG 2.2 AA Audit** | `frontend/src/tests/a11y.test.tsx` | Automated `axe-core` (`wcag2a`, `wcag2aa`, `wcag21aa`, `wcag22aa`) across all 5 pages & `AnalysisResultsView`: **0 violations** |
+| **Security Audit** | `npm audit` & secret scan | **0 vulnerabilities** across 541 packages; `git log -S "AIza"` & tracked-file grep clean; tracked files under `1 MB` |
+| **Live Production (`https://rescueai-pi.vercel.app/`)** | `GET /api/health`, `GET /api/resources`, `POST /api/analyze` | Verified live HTTP `200 OK` on `/api/health`, `/api/resources` (`11` entries), all SPA routes, and live `POST /api/analyze` across **Road Accident, Flood, Medical Emergency, Missing Person, Food Shortage, Public Safety**, **Hindi**, **Hinglish**, **PNG image**, and **WAV audio** |
+
+## Judging Criteria Alignment (PromptWars x NEXORA)
+
+| Parameter | How RescueAI Addresses It |
+| :--- | :--- |
+| **1. Code Quality** | Modular React hooks/components/services + Express middleware/routes/services, strict TypeScript (`--noEmit`), zero lint errors, and explicit separation of AI output vs. verified resources. |
+| **2. Security** | Server-only `GEMINI_API_KEY`, Helmet CSP, strict CORS (`403`), rate limiting, magic-byte file verification, `<UNTRUSTED_USER_REPORT>` prompt boundaries, deterministic safety guardrails, session-only reports with PII redaction, and `0` npm vulnerabilities. |
+| **3. Efficiency** | `React.lazy` route splitting (`-19.6%` gzip initial bundle), browser image compression, cached `/api/resources` queries, and automatic `gemini-2.5-flash` -> `gemini-2.5-flash-lite` fallback during upstream `503` spikes. |
+| **4. Testing** | 68 automated tests (`36` backend, `32` frontend) covering all 6 categories, Hindi/Hinglish, multimodal payloads, retries/fallbacks, safety blocks (`422`), rate limits (`429`), PDF/JSON/share exports, with `90.41%` backend / `88.81%` frontend statement coverage (`91.76%` / `90.89%` lines). |
+| **5. Accessibility** | Verified with `eslint-plugin-jsx-a11y` and automated `axe-core` WCAG 2.2 AA scans (`0` violations), skip links, semantic landmarks, dialog focus management, keyboard access, high-contrast palettes, and non-color urgency badges. |
+| **6. Problem Statement Alignment** | Converts unstructured English/Hindi/Hinglish text, photos, and audio into structured urgency triage, action checklists, epistemic fact/inference separation, and curated verified India resources (`112`, `108`, `101`, `1033`, NDMA, NDRF) without fabricating contacts or analysis. |
 
 ## Screenshots
 

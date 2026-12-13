@@ -336,4 +336,65 @@ describe('POST /api/analyze (Mocked Gemini Client)', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('AI_UNSUPPORTED_INPUT');
   });
+
+  it('maps Gemini 401/403 errors to 502 AI_AUTHENTICATION_ERROR and invalid schema payloads to 502 AI_INVALID_RESPONSE', async () => {
+    const authErr = Object.assign(new Error('PERMISSION_DENIED'), { status: 403 });
+    const appAuthFail = createApp({
+      geminiClient: { generateContent: vi.fn().mockRejectedValue(authErr) },
+    });
+
+    const authRes = await request(appAuthFail).post('/api/analyze').send({
+      description: 'Medical emergency',
+      language: 'en',
+    });
+    expect(authRes.status).toBe(502);
+    expect(authRes.body.error.code).toBe('AI_AUTHENTICATION_ERROR');
+
+    const appBadSchema = createApp({
+      geminiClient: {
+        generateContent: vi.fn().mockResolvedValue({
+          text: JSON.stringify({ incidentTitle: 'Incomplete keys only' }),
+        }),
+      },
+    });
+
+    const schemaRes = await request(appBadSchema).post('/api/analyze').send({
+      description: 'Flood in street',
+      language: 'en',
+    });
+    expect(schemaRes.status).toBe(502);
+    expect(schemaRes.body.error.code).toBe('AI_INVALID_RESPONSE');
+  });
+
+  it('supports Hindi output and safetyNotice when language is set to hi', async () => {
+    const hindiPayload = buildValidMockGeminiResponse({
+      incidentTitle: 'बाढ़ की स्थिति',
+      classification: 'Flood',
+      urgency: 'Critical',
+    });
+    const app = createApp({
+      geminiClient: { generateContent: vi.fn().mockResolvedValue({ text: hindiPayload }) },
+    });
+
+    const res = await request(app).post('/api/analyze').send({
+      description: 'नहर गली में जलभराव हो गया है',
+      language: 'hi',
+      location: 'वाराणसी',
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.language).toBe('hi');
+    expect(res.body.safetyNotice).toContain('सुरक्षा सूचना');
+  });
+
+  it('rejects too-short descriptions without media attachments with 400 VALIDATION_ERROR', async () => {
+    const app = createApp({ geminiClient: { generateContent: vi.fn() } });
+    const res = await request(app).post('/api/analyze').send({
+      description: 'hi',
+      language: 'en',
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });
