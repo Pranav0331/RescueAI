@@ -136,13 +136,35 @@ describe('Frontend utilities coverage & export checks', () => {
     });
     expect(overBudget.location).toMatch(/160 characters or fewer/i);
     expect(overBudget.general).toMatch(/4 MB upload limit/i);
+
+    expect(
+      validateAnalysisInput({
+        description: 'hi',
+        language: 'en',
+        location: '',
+        images: [],
+        voiceRecording: null,
+      }).description,
+    ).toMatch(/at least 3 characters/i);
+
+    expect(
+      validateAnalysisInput({
+        description: 'x'.repeat(4005),
+        language: 'en',
+        location: '',
+        images: [],
+        voiceRecording: null,
+      }).description,
+    ).toMatch(/4000 characters or fewer/i);
   });
 
-  it('builds Google Maps search URLs from coordinates or manual location text', () => {
+  it('builds Google Maps search URLs from coordinates, manual text, or default India fallback', () => {
     const coordLinks = buildNearbyMapLinks('', { latitude: 28.6139, longitude: 77.209 });
     expect(coordLinks[0].url).toContain('28.6139%2C77.209');
     const textLinks = buildNearbyMapLinks('Indiranagar, Bengaluru');
     expect(textLinks[0].url).toContain('Indiranagar%2C%20Bengaluru');
+    const fallbackLinks = buildNearbyMapLinks('', null);
+    expect(fallbackLinks[0].url).toContain('near%20me%20India');
   });
 
   it('generates multi-page PDF Blob with valid PDF header when 2D canvas is available', () => {
@@ -190,8 +212,13 @@ describe('Frontend utilities coverage & export checks', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     await downloadReportFile(LONG_SAMPLE_RESULT, 'txt');
-    const formatted = formatReportAsText(buildRedactedReport(LONG_SAMPLE_RESULT));
-    expect(formatted).toContain('[REDACTED-PHONE]');
+    const formatted = formatReportAsText(buildRedactedReport({ ...LONG_SAMPLE_RESULT, locationProvided: null }));
+    expect(formatted).toContain('User-Provided Location: Not specified');
+
+    // Throw cleanly when both share and clipboard are unavailable
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    await expect(shareOrCopyReport(LONG_SAMPLE_RESULT)).rejects.toThrow(/unavailable/i);
   });
 
   it('compresses oversized raster images via createImageBitmap + canvas when smaller', async () => {

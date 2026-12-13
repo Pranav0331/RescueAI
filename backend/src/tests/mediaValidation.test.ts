@@ -54,6 +54,26 @@ describe('mediaValidation & uploadAnalyzeMedia checks', () => {
     expect(() =>
       validateUploadedImage(makeMulterFile({ mimetype: 'image/webp', buffer: Buffer.from('NOTWEBP12345') })),
     ).toThrow(/signature|does not match/i);
+
+    expect(() =>
+      validateUploadedImage(makeMulterFile({ mimetype: 'image/png', buffer: Buffer.from([1, 2, 3]) })),
+    ).toThrow(/signature|does not match/i);
+
+    expect(() =>
+      validateUploadedImage(
+        makeMulterFile({ mimetype: 'image/avif' as string, buffer: validPng }),
+      ),
+    ).toThrow(/Unsupported image format/i);
+  });
+
+  it('rejects short MP4/WebM headers cleanly', () => {
+    expect(() =>
+      validateUploadedAudio(makeMulterFile({ mimetype: 'audio/mp4', buffer: Buffer.from([1, 2, 3, 4]) })),
+    ).toThrow(/does not match/i);
+
+    expect(() =>
+      validateUploadedAudio(makeMulterFile({ mimetype: 'audio/webm', buffer: Buffer.from([0x00, 0x00, 0x00, 0x00]) })),
+    ).toThrow(/does not match/i);
   });
 
   it('accepts valid OGG, WAV, MP3 (ID3 & frame sync), and MP4 audio and rejects spoofed audio', () => {

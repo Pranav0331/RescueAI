@@ -3,7 +3,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../app.js';
-import { env, getAllowedOrigins } from '../config/env.js';
+import { env, getAllowedOrigins, parseEnv } from '../config/env.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { logger } from '../utilities/logger.js';
@@ -80,12 +80,30 @@ describe('Security middleware & production routing regression checks', () => {
       expect(errRes.status).toBe(500);
       expect(errRes.body.error.code).toBe('INTERNAL_SERVER_ERROR');
       expect(errRes.body.error.message).toBe('An unexpected error occurred.');
+
+      env.NODE_ENV = 'test';
+      const devErrRes = await request(miniApp).get('/boom');
+      expect(devErrRes.status).toBe(500);
+      expect(devErrRes.body.error.message).toBe('Sensitive internal trace');
     } finally {
       env.NODE_ENV = prevNodeEnv;
     }
+
+    // Root-level body schema validation (empty Zod path)
+    const rootApp = express();
+    rootApp.use(express.json());
+    rootApp.post('/root', validateRequest({ body: z.object({ a: z.string() }).strict() }), (_req, res) =>
+      res.json({ ok: true }),
+    );
+    rootApp.use(errorHandler);
+    const rootErr = await request(rootApp).post('/root').send({ a: 'ok', extra: 'bad' });
+    expect(rootErr.status).toBe(400);
+    expect(rootErr.body.error.details[0].field).toBe('body');
   });
 
-  it('resolves allowed origins cleanly including Vercel deployment URLs and redacts sensitive log keys', () => {
+  it('resolves allowed origins cleanly, validates parseEnv failures, and redacts sensitive log keys', () => {
+    expect(() => parseEnv({ PORT: '999999' })).toThrow(/Invalid environment configuration/i);
+
     const prevCors = env.CORS_ORIGIN;
     const prevVercelUrl = process.env.VERCEL_URL;
     env.CORS_ORIGIN = 'https://rescueai-pi.vercel.app';
@@ -104,11 +122,12 @@ describe('Security middleware & production routing regression checks', () => {
       }
     }
 
-    // Logger redaction check without throwing
+    // Logger checks with and without meta
+    expect(() => logger.info('Simple audit message')).not.toThrow();
     expect(() => logger.info('Audit test', { api_key: 'secret-value-hidden' })).not.toThrow();
   });
 
-  it('serves built frontend SPA when NODE_ENV=production outside Vercel', async () => {
+  it('serves built frontend SPA and SPA fallback routes when NODE_ENV=production outside Vercel', async () => {
     const prevNodeEnv = env.NODE_ENV;
     const prevVercel = process.env.VERCEL;
     env.NODE_ENV = 'production';
@@ -119,6 +138,10 @@ describe('Security middleware & production routing regression checks', () => {
       const homeRes = await request(prodApp).get('/');
       expect(homeRes.status).toBe(200);
       expect(homeRes.text).toContain('RescueAI');
+
+      const spaFallbackRes = await request(prodApp).get('/analyze');
+      expect(spaFallbackRes.status).toBe(200);
+      expect(spaFallbackRes.text).toContain('RescueAI');
     } finally {
       env.NODE_ENV = prevNodeEnv;
       if (prevVercel !== undefined) {

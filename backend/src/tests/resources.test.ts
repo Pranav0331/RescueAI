@@ -63,5 +63,9 @@ describe('GET /api/resources', () => {
       .query({ emergencyCategory: 'Missing Person' });
     expect(missingRes.status).toBe(200);
     expect(missingRes.body.resources.some((r: { contactNumber: string }) => r.contactNumber === '1098')).toBe(true);
+
+    const searchHighwayRes = await request(app).get('/api/resources').query({ search: 'highway' });
+    expect(searchHighwayRes.status).toBe(200);
+    expect(searchHighwayRes.body.resources.some((r: { contactNumber: string }) => r.contactNumber === '1033')).toBe(true);
   });
 });

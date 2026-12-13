@@ -139,4 +139,28 @@ describe('AI Safety Guardrails Regression Suite', () => {
     expect(guarded.actionPlan.some((s) => s.includes('अप्रशिक्षित व्यक्ति खतरनाक क्षेत्र'))).toBe(true);
     expect(guarded.observations.some((s) => s.includes('कोई फोटो या ऑडियो साक्ष्य संलग्न नहीं'))).toBe(true);
   });
+
+  it('preserves non-fuel hazard steps and skips duplicate no-media notes when already stated', () => {
+    const payload = createBasePayload({
+      classification: 'Food Shortage',
+      urgency: 'Medium',
+      situationSummary: 'Road cutoff left households short on rations.',
+      potentialRisks: ['Malnutrition risk'],
+      immediateSafetyPrecautions: ['Coordinate community ration pickup during daylight; avoid torchlight traps.'],
+      observations: ['No image or audio attached; based on text only.'],
+      structuredReport: {
+        ...createBasePayload().structuredReport,
+        category: 'Food Shortage',
+        urgency: 'Medium',
+        immediateActions: ['Use reflective vest at dusk'],
+      },
+    });
+    const input = createBaseInput({
+      description: 'Road cutoff left 14 households without dry rations.',
+    });
+
+    const guarded = enforceSafetyGuardrails(payload, input);
+    expect(guarded.immediateSafetyPrecautions[0]).toContain('torchlight');
+    expect(guarded.observations).toHaveLength(1);
+  });
 });

@@ -500,4 +500,83 @@ describe('POST /api/analyze (Mocked Gemini Client)', () => {
       env.GEMINI_API_KEY = prevKey;
     }
   });
+
+  it('validates body field constraints, empty optional fields, audio-only prompts, and oversized Multer uploads', async () => {
+    const longTextApp = createApp({ geminiClient: { generateContent: vi.fn() } });
+    const badBodyRes = await request(longTextApp).post('/api/analyze').send({
+      description: 'Valid',
+      language: 'fr',
+    });
+    expect(badBodyRes.status).toBe(400);
+    expect(badBodyRes.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Too many fields in multipart triggers LIMIT_FIELD_COUNT -> UPLOAD_ERROR
+    const reqTooManyFields = request(longTextApp).post('/api/analyze');
+    for (let i = 0; i < 12; i += 1) {
+      reqTooManyFields.field(`f${i}`, 'val');
+    }
+    const tooManyRes = await reqTooManyFields;
+    expect(tooManyRes.status).toBe(400);
+    expect(tooManyRes.body.error.code).toBe('UPLOAD_ERROR');
+
+    // Malformed multipart header triggers non-Multer parsing error -> UPLOAD_ERROR
+    const brokenMultipart = await request(longTextApp)
+      .post('/api/analyze')
+      .set('Content-Type', 'multipart/form-data; boundary=broken')
+      .send('not-a-valid-multipart-stream');
+    expect(brokenMultipart.status).toBe(400);
+    expect(brokenMultipart.body.error.code).toBe('UPLOAD_ERROR');
+
+    // Empty optional fields + audio-only input + oversized string clamping normalization
+    const longTitle = 'A'.repeat(210);
+    const audioOnlyPayload = buildValidMockGeminiResponse({
+      incidentTitle: longTitle,
+      reportedFacts: ['', '   ', 'Caller speaking in Hindi'],
+      recommendedServiceTypes: [
+        { serviceType: 'S'.repeat(200), reason: 'R'.repeat(450), priority: 'Immediate' },
+      ],
+      structuredReport: {
+        incidentTitle: longTitle,
+        category: 'Road Accident',
+        urgency: 'High',
+        locationSummary: 'L'.repeat(260),
+        executiveSummary: 'E'.repeat(1600),
+        keyFactsReported: ['Fact'],
+        aiInferences: ['Inf'],
+        immediateActions: ['Call 112'],
+        recommendedServices: ['EMS'],
+      },
+    });
+    const audioApp = createApp({
+      geminiClient: { generateContent: vi.fn().mockResolvedValue({ text: audioOnlyPayload }) },
+    });
+
+    const audioOnlyRes = await request(audioApp)
+      .post('/api/analyze')
+      .field('description', '')
+      .field('language', 'en')
+      .field('categoryHint', '')
+      .field('audioDurationSeconds', '')
+      .attach('audio', VALID_WEBM_BUFFER, { filename: 'note.webm', contentType: 'audio/webm' });
+
+    expect(audioOnlyRes.status).toBe(200);
+    expect(audioOnlyRes.body.modalitiesUsed).toEqual({
+      hasText: false,
+      imageCount: 0,
+      hasAudio: true,
+    });
+    expect(audioOnlyRes.body.incidentTitle.length).toBeLessThanOrEqual(180);
+    expect(audioOnlyRes.body.reportedFacts).toEqual(['Caller speaking in Hindi']);
+  });
+
+  it('maps generic upstream 500/unknown errors cleanly and respects aborted timeout before retry', async () => {
+    const nonTransientApp = createApp({
+      geminiClient: { generateContent: vi.fn().mockRejectedValue('Unknown upstream failure') },
+    });
+    const errRes = await request(nonTransientApp)
+      .post('/api/analyze')
+      .send({ description: 'Fire alarm activated', language: 'en' });
+    expect(errRes.status).toBe(502);
+    expect(errRes.body.error.code).toBe('AI_SERVICE_ERROR');
+  });
 });

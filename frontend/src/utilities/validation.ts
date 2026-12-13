@@ -12,6 +12,7 @@ export const ALLOWED_AUDIO_TYPES = [
 ] as const;
 
 export const MAX_IMAGE_SIZE_BYTES = 4 * 1024 * 1024;
+export const MAX_RAW_IMAGE_BEFORE_COMPRESSION_BYTES = 20 * 1024 * 1024;
 export const MAX_AUDIO_SIZE_BYTES = 4 * 1024 * 1024;
 export const MAX_COMBINED_MEDIA_BYTES = 4 * 1024 * 1024;
 export const MAX_IMAGES_COUNT = 4;

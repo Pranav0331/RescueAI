@@ -37,6 +37,19 @@ const analyzeBodySchema = z.object({
     .transform((val) => (typeof val === 'number' && Number.isFinite(val) ? val : undefined)),
 });
 
+function extractMediaFiles(req: Request): {
+  rawImages: Express.Multer.File[];
+  rawAudio: Express.Multer.File | null;
+} {
+  if (!req.files || Array.isArray(req.files)) {
+    return { rawImages: [], rawAudio: null };
+  }
+  return {
+    rawImages: Array.isArray(req.files.images) ? req.files.images : [],
+    rawAudio: Array.isArray(req.files.audio) ? (req.files.audio[0] ?? null) : null,
+  };
+}
+
 export function createAnalyzeRoutes(clientOverride?: GeminiContentClient): Router {
   const router = Router();
   const analyzeRateLimiter = rateLimit({
@@ -70,9 +83,7 @@ export function createAnalyzeRoutes(clientOverride?: GeminiContentClient): Route
           throw new AppError('Invalid emergency analysis request.', 400, 'VALIDATION_ERROR', issues);
         }
 
-        const filesMap = (req.files ?? {}) as Record<string, Express.Multer.File[]>;
-        const rawImages = filesMap.images ?? [];
-        const rawAudio = filesMap.audio?.[0] ?? null;
+        const { rawImages, rawAudio } = extractMediaFiles(req);
 
         const images: AnalyzeRequestMedia[] = rawImages.map((file) => ({
           buffer: file.buffer,

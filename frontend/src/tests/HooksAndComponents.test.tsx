@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../components/AppShell';
 import { ImageDropzone } from '../components/dashboard/ImageDropzone';
 import { VoiceRecorderPanel } from '../components/dashboard/VoiceRecorderPanel';
+import { AnalysisResultsView } from '../components/results/AnalysisResultsView';
+import { EmergencyInputForm } from '../components/dashboard/EmergencyInputForm';
 import { ReportPreviewCard } from '../components/results/ReportPreviewCard';
 import { VerifiedResourceCard } from '../components/results/VerifiedResourceCard';
 import { useGeolocation } from '../hooks/useGeolocation';
@@ -171,6 +173,32 @@ describe('Frontend hooks & interactive UI components', () => {
     act(() => result.current.attachAudioFile(new File(['bad'], 'bad.txt', { type: 'text/plain' })));
     expect(result.current.status).toBe('error');
     expect(result.current.errorMessage).toMatch(/Supported audio formats/i);
+
+    // recorder.onerror + unmount cleanup while active recording
+    let triggerError: (() => void) | null = null;
+    class CapturingRecorder extends MockMediaRecorder {
+      start() {
+        super.start();
+        triggerError = () => {
+          this.onerror?.();
+        };
+      }
+    }
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: CapturingRecorder });
+    const hook2 = renderHook(() => useVoiceRecorder());
+    await act(async () => {
+      await hook2.result.current.startRecording();
+    });
+    act(() => {
+      triggerError?.();
+    });
+    expect(hook2.result.current.status).toBe('error');
+    expect(hook2.result.current.errorMessage).toMatch(/Recording interrupted/i);
+
+    await act(async () => {
+      await hook2.result.current.startRecording();
+    });
+    hook2.unmount();
   });
 
   it('renders VerifiedResourceCard, ReportPreviewCard JSON/Share/Print, and ResourcesPage filters', async () => {
@@ -322,7 +350,7 @@ describe('Frontend hooks & interactive UI components', () => {
     expect(attachAudioFile).toHaveBeenCalledTimes(1);
   });
 
-  it('exercises LandingPage CTAs, AboutPage button, ReportsPage empty/switch/clear, and AnalyzePage network/timeout errors', async () => {
+  it('exercises LandingPage CTAs, AboutPage button, and ReportsPage empty/switch/clear controls', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -375,7 +403,10 @@ describe('Frontend hooks & interactive UI components', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Second Brief/i })[0]);
     fireEvent.click(screen.getByRole('button', { name: /Clear Session Reports/i }));
     expect(onClearAll).toHaveBeenCalledTimes(1);
+  });
 
+  it('exercises AnalyzePage network error recovery and Hindi audio attachment submit', async () => {
+    const onNavigate = vi.fn();
     vi.spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('Network down'))
       .mockResolvedValueOnce(
@@ -385,7 +416,7 @@ describe('Frontend hooks & interactive UI components', () => {
         }),
       );
     render(<AnalyzePage onReportGenerated={vi.fn()} onNavigate={onNavigate} />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Flood' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Flood' }));
     fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(/Network error while reaching the RescueAI backend/i),
@@ -502,5 +533,119 @@ describe('Frontend hooks & interactive UI components', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Retry Analysis/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/server AI configuration/i));
+  });
+
+  it('covers ReportPreviewCard & VerifiedResourceCard edge states, ImageDropzone errors, EmergencyInputForm interactions, and AnalysisResultsView Hindi state', async () => {
+    // VerifiedResourceCard without secondaryContact & failing clipboard
+    const failingClipboard = { writeText: vi.fn().mockRejectedValue(new Error('Clipboard denied')) };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: failingClipboard });
+    render(<VerifiedResourceCard resource={{ ...TEST_RESOURCE, secondaryContact: undefined }} />);
+    fireEvent.click(screen.getByRole('button', { name: /Copy contact for National Highway Accident Helpline/i }));
+    await waitFor(() => expect(failingClipboard.writeText).toHaveBeenCalledTimes(1));
+
+    // ReportPreviewCard Copy failure, Share AbortError, Plain Text toggle
+    const abortShare = vi.fn().mockRejectedValue(new DOMException('Dismissed', 'AbortError'));
+    Object.defineProperty(navigator, 'share', { configurable: true, value: abortShare });
+    render(<ReportPreviewCard report={TEST_REPORT} />);
+    fireEvent.click(screen.getByRole('button', { name: /JSON Payload/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Plain Text Brief/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Copy Text/i }));
+    await waitFor(() => expect(screen.getByText(/Could not copy report to clipboard/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^Share$/i }));
+    await waitFor(() => expect(abortShare).toHaveBeenCalledTimes(1));
+
+    // Clipboard unavailable message
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    fireEvent.click(screen.getByRole('button', { name: /Copy Text/i }));
+    expect(screen.getByText(/Clipboard access is unavailable/i)).toBeInTheDocument();
+
+    // ImageDropzone empty, invalid, and >20MB validation paths + Choose images click
+    const { rerender } = render(
+      <ImageDropzone images={[]} onAddImages={vi.fn()} onRemoveImage={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Choose images/i }));
+    const imgInput = screen.getByLabelText(/Scene Images & Screenshots/i);
+    fireEvent.change(imgInput, {
+      target: {
+        files: [
+          new File([], 'empty.png', { type: 'image/png' }),
+          new File(['pdf'], 'doc.pdf', { type: 'application/pdf' }),
+          new File([new Uint8Array(21 * 1024 * 1024)], 'huge.png', { type: 'image/png' }),
+        ],
+      },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/File is empty/i);
+    rerender(
+      <ImageDropzone
+        images={[1, 2, 3, 4].map((n) => ({
+          id: String(n),
+          file: new File(['a'], `${n}.png`, { type: 'image/png' }),
+          fileName: `${n}.png`,
+          mimeType: 'image/png',
+          sizeBytes: 10,
+          previewUrl: `blob:${n}`,
+        }))}
+        onAddImages={vi.fn()}
+        onRemoveImage={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Choose images/i })).toBeDisabled();
+
+    // VoiceRecorderPanel unsupported browser + recorded state + Upload audio button
+    render(
+      <VoiceRecorderPanel
+        recorder={{
+          status: 'recorded',
+          recording: {
+            blob: new Blob(['a'], { type: 'audio/webm' }),
+            blobUrl: 'blob:audio1',
+            fileName: 'clip.webm',
+            mimeType: 'audio/webm',
+            durationSeconds: 12,
+            sizeBytes: 1024,
+          },
+          elapsedSeconds: 12,
+          errorMessage: null,
+          isSupported: false,
+          startRecording: vi.fn(),
+          stopRecording: vi.fn(),
+          attachAudioFile: vi.fn(),
+          clearRecording: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByText(/Live microphone capture is unavailable/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Upload audio/i }));
+
+    // EmergencyInputForm validation clearing, >160 char location focus, English toggle back
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<EmergencyInputForm isSubmitting={false} submitError={null} onSubmit={onSubmit} />);
+    const descField = screen.getByLabelText(/Emergency Description/i);
+    const locField = screen.getByLabelText(/City, State, or Incident Location/i);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+    expect(screen.getByText(/Provide an emergency description/i)).toBeInTheDocument();
+
+    fireEvent.change(descField, { target: { value: 'Highway pileup near toll plaza' } });
+    fireEvent.change(locField, { target: { value: 'X'.repeat(180) } });
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+    expect(screen.getByText(/160 characters or fewer/i)).toBeInTheDocument();
+    fireEvent.change(locField, { target: { value: 'NH-48' } });
+
+    fireEvent.click(screen.getByLabelText(/हिन्दी/i));
+    fireEvent.click(screen.getByLabelText(/^English$/i));
+
+    // AnalysisResultsView with Hindi, null location, audio-only modalities
+    render(
+      <AnalysisResultsView
+        result={{
+          ...TEST_REPORT,
+          language: 'hi',
+          locationProvided: null,
+          modalitiesUsed: { hasText: false, imageCount: 0, hasAudio: true },
+        }}
+      />,
+    );
+    expect(screen.getByText('Location not provided')).toBeInTheDocument();
+    expect(screen.getByText(/Hindi \(हिन्दी\)/)).toBeInTheDocument();
   });
 });

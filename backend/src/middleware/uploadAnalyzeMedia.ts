@@ -63,6 +63,10 @@ export function uploadAnalyzeMedia(
       return;
     }
 
-    next(err instanceof Error ? err : new AppError('Upload parsing failed.', 400, 'UPLOAD_ERROR'));
+    next(
+      err instanceof AppError
+        ? err
+        : new AppError('Malformed or incomplete upload payload.', 400, 'UPLOAD_ERROR'),
+    );
   });
 }

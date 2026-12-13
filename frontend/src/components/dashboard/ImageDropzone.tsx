@@ -6,6 +6,7 @@ import { optimizeImageForUpload } from '../../utilities/imageCompression';
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_IMAGES_COUNT,
+  MAX_RAW_IMAGE_BEFORE_COMPRESSION_BYTES,
   validateImageFile,
 } from '../../utilities/validation';
 
@@ -46,6 +47,10 @@ export function ImageDropzone({
       }
       if (rawFile.size <= 0) {
         errors.push(`${rawFile.name}: File is empty.`);
+        continue;
+      }
+      if (rawFile.size > MAX_RAW_IMAGE_BEFORE_COMPRESSION_BYTES) {
+        errors.push(`${rawFile.name}: File is too large to process (max 20 MB before compression).`);
         continue;
       }
 
