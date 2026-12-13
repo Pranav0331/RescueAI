@@ -121,6 +121,7 @@ export function AnalyzePage({
           </div>
 
           <AnalysisResultsView
+            key={analysisResult.id}
             result={analysisResult}
             onOpenResources={() => onNavigate('/resources')}
           />

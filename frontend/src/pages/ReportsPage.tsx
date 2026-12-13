@@ -167,6 +167,7 @@ export function ReportsPage({
           <div className="xl:col-span-8">
             {selectedReport && (
               <AnalysisResultsView
+                key={selectedReport.result.id}
                 result={selectedReport.result}
                 onOpenResources={() => onNavigate('/resources')}
               />

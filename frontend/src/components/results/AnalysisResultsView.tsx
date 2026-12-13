@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { EmergencyAnalysisResult } from '../../types/emergency';
 import { formatDateTime } from '../../utilities/formatters';
 import { EmergencyQuickBar } from '../EmergencyQuickBar';
@@ -30,10 +30,6 @@ export function AnalysisResultsView({
   onOpenResources,
 }: AnalysisResultsViewProps) {
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
-
-  useEffect(() => {
-    setCompletedSteps({});
-  }, [result.id]);
 
   const toggleStep = (index: number) => {
     setCompletedSteps((prev) => ({
