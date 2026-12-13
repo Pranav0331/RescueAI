@@ -30,7 +30,7 @@ export function VoiceRecorderPanel({ recorder }: VoiceRecorderPanelProps) {
             Voice Note or Audio Upload (Optional)
           </h3>
           <p className="mt-0.5 text-xs text-slate-600">
-            Record microphone audio or attach WebM, MP4, MP3, WAV, or OGG (max 15 MB) for Gemini analysis.
+            Record microphone audio or attach WebM, MP4, MP3, WAV, or OGG (up to 4 MB combined with images) for Gemini analysis.
           </p>
         </div>
 

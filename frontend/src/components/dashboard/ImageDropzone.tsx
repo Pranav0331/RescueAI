@@ -4,6 +4,7 @@ import type { UploadedImage } from '../../types/emergency';
 import { formatFileSize } from '../../utilities/formatters';
 import { optimizeImageForUpload } from '../../utilities/imageCompression';
 import {
+  ALLOWED_IMAGE_TYPES,
   MAX_IMAGES_COUNT,
   validateImageFile,
 } from '../../utilities/validation';
@@ -39,13 +40,22 @@ export function ImageDropzone({
     const errors: string[] = [];
 
     for (const rawFile of Array.from(fileList).slice(0, remainingSlots)) {
-      const validationError = validateImageFile(rawFile);
+      if (!ALLOWED_IMAGE_TYPES.includes(rawFile.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
+        errors.push(`${rawFile.name}: Only PNG, JPEG, or WebP images are supported.`);
+        continue;
+      }
+      if (rawFile.size <= 0) {
+        errors.push(`${rawFile.name}: File is empty.`);
+        continue;
+      }
+
+      const file = await optimizeImageForUpload(rawFile);
+      const validationError = validateImageFile(file);
       if (validationError) {
         errors.push(validationError);
         continue;
       }
 
-      const file = await optimizeImageForUpload(rawFile);
       accepted.push({
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
         file,
@@ -128,7 +138,7 @@ export function ImageDropzone({
               Drag and drop scene photos or chat screenshots here
             </p>
             <p id={helpId} className="text-xs text-slate-500">
-              PNG, JPEG, or WebP up to 10 MB each (max {MAX_IMAGES_COUNT}). Previewed locally in your browser.
+              PNG, JPEG, or WebP up to 4 MB combined (max {MAX_IMAGES_COUNT} files). Oversized photos are auto-compressed in your browser.
             </p>
           </div>
           <button

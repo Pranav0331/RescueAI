@@ -26,6 +26,11 @@ const envSchema = z.object({
     .trim()
     .min(1)
     .default('gemini-2.5-flash'),
+  GEMINI_FALLBACK_MODEL: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : 'gemini-2.5-flash-lite')),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().min(3000).max(120000).default(25000),
 });
 

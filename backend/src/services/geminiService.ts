@@ -14,12 +14,24 @@ import { AppError } from '../utilities/appError.js';
 import { logger } from '../utilities/logger.js';
 import { enforceSafetyGuardrails } from './safetyGuard.js';
 
+export interface GeminiGenerateContentResponse {
+  text?: string;
+  candidates?: Array<{
+    finishReason?: string;
+    finishMessage?: string;
+  }>;
+  promptFeedback?: {
+    blockReason?: string;
+    blockReasonMessage?: string;
+  };
+}
+
 export interface GeminiContentClient {
   generateContent(params: {
     model: string;
     contents: Array<{ role: 'user'; parts: Part[] }>;
     config: GenerateContentConfig;
-  }): Promise<{ text?: string }>;
+  }): Promise<GeminiGenerateContentResponse>;
 }
 
 const RESPONSE_JSON_SCHEMA = {
@@ -216,9 +228,93 @@ function createDefaultGeminiClient(): GeminiContentClient {
       'GEMINI_NOT_CONFIGURED',
     );
   }
-  const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+  const ai = new GoogleGenAI({
+    apiKey: env.GEMINI_API_KEY,
+    httpOptions: { apiVersion: 'v1beta' },
+  });
   return {
     generateContent: (params) => ai.models.generateContent(params),
+  };
+}
+
+const SAFETY_BLOCK_REASONS = new Set([
+  'SAFETY',
+  'PROHIBITED_CONTENT',
+  'BLOCKLIST',
+  'SPII',
+  'RECITATION',
+  'IMAGE_SAFETY',
+  'IMAGE_PROHIBITED_CONTENT',
+  'IMAGE_RECITATION',
+  'OTHER',
+]);
+
+function extractJsonText(rawText: string): string {
+  const trimmed = rawText.trim();
+  const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenceMatch ? fenceMatch[1].trim() : trimmed;
+}
+
+function clampString(value: unknown, maxLen: number): unknown {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  return `${trimmed.slice(0, maxLen - 3).trimEnd()}...`;
+}
+
+function clampStringArray(value: unknown, maxItems: number, maxLen: number): unknown {
+  if (!Array.isArray(value)) return value;
+  return value
+    .map((item) => clampString(item, maxLen))
+    .filter((item): item is string => typeof item === 'string' && item.length > 0)
+    .slice(0, maxItems);
+}
+
+function normalizeStructuredCandidate(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return raw;
+  }
+  const obj = raw as Record<string, unknown>;
+  const sr =
+    typeof obj.structuredReport === 'object' && obj.structuredReport !== null && !Array.isArray(obj.structuredReport)
+      ? (obj.structuredReport as Record<string, unknown>)
+      : undefined;
+
+  return {
+    ...obj,
+    incidentTitle: clampString(obj.incidentTitle, 180),
+    situationSummary: clampString(obj.situationSummary, 2000),
+    reportedFacts: clampStringArray(obj.reportedFacts, 10, 500),
+    observations: clampStringArray(obj.observations, 10, 500),
+    aiInferences: clampStringArray(obj.aiInferences, 10, 500),
+    potentialRisks: clampStringArray(obj.potentialRisks, 10, 500),
+    immediateSafetyPrecautions: clampStringArray(obj.immediateSafetyPrecautions, 10, 500),
+    actionPlan: clampStringArray(obj.actionPlan, 10, 500),
+    recommendedServiceTypes: Array.isArray(obj.recommendedServiceTypes)
+      ? obj.recommendedServiceTypes.slice(0, 8).map((entry) => {
+          if (typeof entry !== 'object' || entry === null) return entry;
+          const rec = entry as Record<string, unknown>;
+          return {
+            ...rec,
+            serviceType: clampString(rec.serviceType, 160),
+            reason: clampString(rec.reason, 400),
+          };
+        })
+      : obj.recommendedServiceTypes,
+    missingInformation: clampStringArray(obj.missingInformation, 10, 500),
+    uncertaintiesAndClaims: clampStringArray(obj.uncertaintiesAndClaims, 10, 500),
+    structuredReport: sr
+      ? {
+          ...sr,
+          incidentTitle: clampString(sr.incidentTitle, 180),
+          locationSummary: clampString(sr.locationSummary, 240),
+          executiveSummary: clampString(sr.executiveSummary, 1500),
+          keyFactsReported: clampStringArray(sr.keyFactsReported, 10, 400),
+          aiInferences: clampStringArray(sr.aiInferences, 10, 400),
+          immediateActions: clampStringArray(sr.immediateActions, 10, 400),
+          recommendedServices: clampStringArray(sr.recommendedServices, 8, 200),
+        }
+      : obj.structuredReport,
   };
 }
 
@@ -263,11 +359,36 @@ function mapGeminiError(error: unknown): AppError {
     );
   }
 
+  if (
+    status === 400 ||
+    lower.includes('invalid_argument') ||
+    lower.includes('unable to process input')
+  ) {
+    return new AppError(
+      'Attached media or input formatting could not be processed by the AI model. Please verify the image or audio file and retry, or submit text details only.',
+      400,
+      'AI_UNSUPPORTED_INPUT',
+    );
+  }
+
   if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('aborted')) {
     return new AppError(
       'Emergency analysis timed out while contacting the AI service.',
       504,
       'AI_TIMEOUT',
+    );
+  }
+
+  if (
+    status === 503 ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded')
+  ) {
+    return new AppError(
+      'The AI service is temporarily experiencing high demand. Do not wait on AI if immediate danger exists—call 112, or retry in a few seconds.',
+      503,
+      'AI_SERVICE_UNAVAILABLE',
     );
   }
 
@@ -291,6 +412,8 @@ function isTransientUpstreamError(error: unknown): boolean {
   }
   const msg = error instanceof Error ? error.message.toLowerCase() : '';
   return (
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
     msg.includes('fetch failed') ||
     msg.includes('econnreset') ||
     msg.includes('etimedout') ||
@@ -332,9 +455,10 @@ export async function analyzeEmergencyWithGemini(
     });
   }
 
-  const invokeGenerateContent = () =>
+  const deadlineMs = Date.now() + env.GEMINI_TIMEOUT_MS;
+  const invokeGenerateContent = (model: string) =>
     client.generateContent({
-      model: env.GEMINI_MODEL,
+      model,
       contents: [{ role: 'user', parts }],
       config: {
         abortSignal: controller.signal,
@@ -345,20 +469,89 @@ export async function analyzeEmergencyWithGemini(
       },
     });
 
+  const modelCandidates = [env.GEMINI_MODEL];
+  if (env.GEMINI_FALLBACK_MODEL && env.GEMINI_FALLBACK_MODEL !== env.GEMINI_MODEL) {
+    modelCandidates.push(env.GEMINI_FALLBACK_MODEL);
+  }
+
   try {
-    let response: { text?: string };
-    try {
-      response = await invokeGenerateContent();
-    } catch (firstErr) {
-      if (isTransientUpstreamError(firstErr) && !controller.signal.aborted) {
-        await new Promise((resolve) => setTimeout(resolve, 450));
-        response = await invokeGenerateContent();
-      } else {
-        throw firstErr;
+    let response: GeminiGenerateContentResponse | undefined;
+    let usedModel = env.GEMINI_MODEL;
+    let lastError: unknown;
+
+    for (let i = 0; i < modelCandidates.length; i += 1) {
+      const candidateModel = modelCandidates[i];
+      const isPrimary = i === 0;
+
+      try {
+        response = await invokeGenerateContent(candidateModel);
+        usedModel = candidateModel;
+        break;
+      } catch (err) {
+        lastError = err;
+        const remainingMs = deadlineMs - Date.now();
+        if (!isTransientUpstreamError(err) || controller.signal.aborted || remainingMs < 2500) {
+          throw err;
+        }
+
+        if (isPrimary) {
+          await new Promise((resolve) => setTimeout(resolve, 450));
+          if (controller.signal.aborted) {
+            throw err;
+          }
+          try {
+            response = await invokeGenerateContent(candidateModel);
+            usedModel = candidateModel;
+            break;
+          } catch (retryErr) {
+            lastError = retryErr;
+            const afterRetryRemainingMs = deadlineMs - Date.now();
+            if (
+              !isTransientUpstreamError(retryErr) ||
+              controller.signal.aborted ||
+              afterRetryRemainingMs < 3000 ||
+              modelCandidates.length === 1
+            ) {
+              throw retryErr;
+            }
+            logger.warn('Primary Gemini model temporarily unavailable; switching to fallback model', {
+              primaryModel: candidateModel,
+              fallbackModel: modelCandidates[1],
+            });
+          }
+        } else {
+          throw err;
+        }
       }
     }
 
+    if (!response) {
+      throw lastError ?? new Error('No response from Gemini service.');
+    }
+
+    const blockReason = response.promptFeedback?.blockReason;
+    const finishReason = response.candidates?.[0]?.finishReason;
+    if (
+      blockReason ||
+      (finishReason && SAFETY_BLOCK_REASONS.has(finishReason) && !response.text?.trim())
+    ) {
+      logger.warn('Gemini response blocked by safety filters', {
+        blockReason,
+        finishReason,
+        model: usedModel,
+      });
+      throw new AppError(
+        'The AI safety filter could not process part of this submission. Do not wait on AI—call 112 immediately for urgent danger, or rephrase with brief factual details without graphic descriptions.',
+        422,
+        'AI_SAFETY_BLOCKED',
+      );
+    }
+
     if (!response.text || !response.text.trim()) {
+      logger.warn('Gemini returned empty response text', {
+        finishReason,
+        model: usedModel,
+      });
       throw new AppError(
         'AI service returned an empty analysis response.',
         502,
@@ -368,17 +561,30 @@ export async function analyzeEmergencyWithGemini(
 
     let parsedJson: unknown;
     try {
-      parsedJson = JSON.parse(response.text);
+      parsedJson = JSON.parse(extractJsonText(response.text));
     } catch {
+      logger.warn('Gemini returned malformed JSON', {
+        finishReason,
+        model: usedModel,
+      });
       throw new AppError(
-        'AI service returned malformed JSON output.',
+        finishReason === 'MAX_TOKENS'
+          ? 'AI analysis output was truncated before completion. Please retry with shorter input details.'
+          : 'AI service returned malformed JSON output.',
         502,
         'AI_INVALID_RESPONSE',
       );
     }
 
-    const validated = geminiAnalysisPayloadSchema.safeParse(parsedJson);
+    const validated = geminiAnalysisPayloadSchema.safeParse(normalizeStructuredCandidate(parsedJson));
     if (!validated.success) {
+      logger.warn('Gemini JSON failed safety schema validation', {
+        model: usedModel,
+        issues: validated.error.issues.slice(0, 5).map((issue) => ({
+          path: issue.path.join('.'),
+          code: issue.code,
+        })),
+      });
       throw new AppError(
         'AI service response did not satisfy the required safety schema.',
         502,
@@ -401,7 +607,7 @@ export async function analyzeEmergencyWithGemini(
       ...guardedPayload,
       id: `inc-${randomUUID().slice(0, 8)}`,
       source: 'gemini',
-      modelUsed: env.GEMINI_MODEL,
+      modelUsed: usedModel,
       createdAt: new Date().toISOString(),
       language: input.language,
       locationProvided: input.location.trim() || null,

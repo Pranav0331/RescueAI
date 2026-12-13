@@ -11,8 +11,9 @@ export const ALLOWED_AUDIO_TYPES = [
   'audio/ogg',
 ] as const;
 
-export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
-export const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_IMAGE_SIZE_BYTES = 4 * 1024 * 1024;
+export const MAX_AUDIO_SIZE_BYTES = 4 * 1024 * 1024;
+export const MAX_COMBINED_MEDIA_BYTES = 4 * 1024 * 1024;
 export const MAX_IMAGES_COUNT = 4;
 export const MIN_DESCRIPTION_LENGTH = 3;
 export const MAX_DESCRIPTION_LENGTH = 4000;
@@ -24,6 +25,16 @@ export interface AnalysisFormErrors {
   general?: string;
 }
 
+export function getTotalMediaBytes(
+  images: Array<{ sizeBytes: number }>,
+  voiceRecording: { sizeBytes: number } | null,
+): number {
+  return (
+    images.reduce((sum, img) => sum + img.sizeBytes, 0) +
+    (voiceRecording?.sizeBytes ?? 0)
+  );
+}
+
 export function validateImageFile(file: File): string | null {
   if (!ALLOWED_IMAGE_TYPES.includes(file.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
     return `${file.name}: Only PNG, JPEG, or WebP images are supported.`;
@@ -32,7 +43,7 @@ export function validateImageFile(file: File): string | null {
     return `${file.name}: File is empty.`;
   }
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    return `${file.name}: File exceeds the 10 MB size limit.`;
+    return `${file.name}: File exceeds the 4 MB serverless upload limit.`;
   }
   return null;
 }
@@ -46,7 +57,7 @@ export function validateAudioFile(file: File): string | null {
     return `${file.name}: Audio file is empty.`;
   }
   if (file.size > MAX_AUDIO_SIZE_BYTES) {
-    return `${file.name}: Audio file exceeds the 15 MB size limit.`;
+    return `${file.name}: Audio file exceeds the 4 MB serverless upload limit.`;
   }
   return null;
 }
@@ -71,6 +82,12 @@ export function validateAnalysisInput(input: EmergencyAnalysisInput): AnalysisFo
 
   if (input.location.trim().length > MAX_LOCATION_LENGTH) {
     errors.location = `Location must be ${MAX_LOCATION_LENGTH} characters or fewer.`;
+  }
+
+  const totalMediaBytes = getTotalMediaBytes(input.images, input.voiceRecording);
+  if (totalMediaBytes > MAX_COMBINED_MEDIA_BYTES) {
+    errors.general =
+      'Combined images and audio exceed the 4 MB upload limit. Remove or shorten attachments before submitting.';
   }
 
   return errors;

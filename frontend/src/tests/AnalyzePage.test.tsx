@@ -286,4 +286,61 @@ describe('AnalyzePage (Mocked /api/analyze Fetch)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(/Microphone permission was denied/i);
     });
   });
+
+  it('populates description and location for all six synthetic preset buttons', () => {
+    render(<AnalyzePage onReportGenerated={vi.fn()} onNavigate={vi.fn()} />);
+
+    const categories = [
+      { label: 'Road Accident', textMatch: /Two-vehicle collision/i, locMatch: /Flyover/i },
+      { label: 'Flood', textMatch: /knee-deep water/i, locMatch: /Canal Lane/i },
+      { label: 'Medical Emergency', textMatch: /collapsed suddenly/i, locMatch: /Platform 2/i },
+      { label: 'Missing Person', textMatch: /8-year-old child/i, locMatch: /North Market Gate/i },
+      { label: 'Food Shortage', textMatch: /landslides has left/i, locMatch: /Hillside Ward 4/i },
+      { label: 'Public Safety', textMatch: /leaking gas/i, locMatch: /Market Street/i },
+    ];
+
+    const descriptionBox = screen.getByLabelText(/Emergency Description/i) as HTMLTextAreaElement;
+    const locationBox = screen.getByLabelText(/City, State, or Incident Location/i) as HTMLInputElement;
+
+    for (const item of categories) {
+      fireEvent.click(screen.getByRole('button', { name: item.label }));
+      expect(descriptionBox.value).toMatch(item.textMatch);
+      expect(locationBox.value).toMatch(item.locMatch);
+    }
+  });
+
+  it('distinguishes 503 AI_SERVICE_UNAVAILABLE from GEMINI_NOT_CONFIGURED and rejects >4 MB files', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'AI_SERVICE_UNAVAILABLE',
+            message: 'AI high demand',
+          },
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(<AnalyzePage onReportGenerated={vi.fn()} onNavigate={vi.fn()} />);
+
+    const oversizedFile = new File([new Uint8Array(4 * 1024 * 1024 + 100)], 'huge.png', {
+      type: 'image/png',
+    });
+    const fileInput = screen.getByLabelText(/Scene Images & Screenshots/i);
+    fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/4 MB serverless upload limit/i);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Road Accident' }));
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Emergency/i }));
+
+    await waitFor(() => {
+      const alerts = screen.getAllByRole('alert');
+      expect(alerts.some((el) => /temporarily experiencing high demand/i.test(el.textContent ?? ''))).toBe(true);
+      expect(alerts.some((el) => /GEMINI_API_KEY is not configured/i.test(el.textContent ?? ''))).toBe(false);
+    });
+  });
 });

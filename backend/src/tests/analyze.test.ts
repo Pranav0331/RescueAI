@@ -255,4 +255,85 @@ describe('POST /api/analyze (Mocked Gemini Client)', () => {
       }
     }
   });
+
+  it('retries transient 503 errors and falls back to the secondary Gemini model cleanly', async () => {
+    const unavailableError = Object.assign(new Error('This model is currently experiencing high demand.'), {
+      status: 503,
+    });
+    const generateContent = vi
+      .fn()
+      .mockRejectedValueOnce(unavailableError)
+      .mockRejectedValueOnce(unavailableError)
+      .mockResolvedValueOnce({
+        text: `\`\`\`json\n${buildValidMockGeminiResponse()}\n\`\`\``,
+      });
+
+    const app = createApp({ geminiClient: { generateContent } });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Two cars collided near flyover exit.',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(200);
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    expect(generateContent.mock.calls[0]?.[0].model).toBe('gemini-2.5-flash');
+    expect(generateContent.mock.calls[2]?.[0].model).toBe('gemini-2.5-flash-lite');
+    expect(response.body.modelUsed).toBe('gemini-2.5-flash-lite');
+  });
+
+  it('maps exhausted 503 high-demand errors to 503 AI_SERVICE_UNAVAILABLE', async () => {
+    const unavailableError = Object.assign(new Error('UNAVAILABLE: high demand'), {
+      status: 503,
+    });
+    const app = createApp({
+      geminiClient: { generateContent: vi.fn().mockRejectedValue(unavailableError) },
+    });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Passenger collapsed at transit platform.',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.body.error.code).toBe('AI_SERVICE_UNAVAILABLE');
+  });
+
+  it('handles safety-blocked Gemini responses gracefully with 422 AI_SAFETY_BLOCKED', async () => {
+    const app = createApp({
+      geminiClient: {
+        generateContent: vi.fn().mockResolvedValue({
+          text: '',
+          candidates: [{ finishReason: 'SAFETY' }],
+          promptFeedback: { blockReason: 'SAFETY' },
+        }),
+      },
+    });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Sensitive incident report text',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('AI_SAFETY_BLOCKED');
+    expect(response.body.error.message).toContain('112');
+  });
+
+  it('maps Gemini 400 INVALID_ARGUMENT media errors to 400 AI_UNSUPPORTED_INPUT', async () => {
+    const invalidArgErr = Object.assign(new Error('Unable to process input image.'), {
+      status: 400,
+    });
+    const app = createApp({
+      geminiClient: { generateContent: vi.fn().mockRejectedValue(invalidArgErr) },
+    });
+
+    const response = await request(app).post('/api/analyze').send({
+      description: 'Image submission with unreadable visual encoding.',
+      language: 'en',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('AI_UNSUPPORTED_INPUT');
+  });
 });

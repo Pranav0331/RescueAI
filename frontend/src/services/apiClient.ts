@@ -16,8 +16,18 @@ function getBaseUrl(): string {
 }
 
 async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
-  let message = `Request failed with status ${response.status}`;
-  let code = 'REQUEST_ERROR';
+  let message =
+    response.status === 413
+      ? 'Uploaded media exceeds the 4 MB serverless request size limit.'
+      : response.status === 504
+        ? 'The analysis request timed out at the gateway. Call 112 if urgent and retry.'
+        : `Request failed with status ${response.status}`;
+  let code =
+    response.status === 413
+      ? 'PAYLOAD_TOO_LARGE'
+      : response.status === 504
+        ? 'AI_TIMEOUT'
+        : 'REQUEST_ERROR';
 
   try {
     const payload = (await response.json()) as {

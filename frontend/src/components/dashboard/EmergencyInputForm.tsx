@@ -23,9 +23,12 @@ import {
 } from '../../utilities/sampleInputs';
 import {
   type AnalysisFormErrors,
+  MAX_COMBINED_MEDIA_BYTES,
   MAX_DESCRIPTION_LENGTH,
+  getTotalMediaBytes,
   validateAnalysisInput,
 } from '../../utilities/validation';
+import { formatFileSize } from '../../utilities/formatters';
 import { EmergencyQuickBar } from '../EmergencyQuickBar';
 import { ImageDropzone } from './ImageDropzone';
 import { VoiceRecorderPanel } from './VoiceRecorderPanel';
@@ -91,7 +94,7 @@ export function EmergencyInputForm({
 
   const handleAddImages = (newImages: UploadedImage[]) => {
     setImages((prev) => [...prev, ...newImages]);
-    setErrors((prev) => ({ ...prev, description: undefined }));
+    setErrors((prev) => ({ ...prev, description: undefined, general: undefined }));
   };
 
   const handleRemoveImage = (id: string) => {
@@ -356,6 +359,32 @@ export function EmergencyInputForm({
 
         {/* Voice / Audio Input */}
         <VoiceRecorderPanel recorder={recorder} />
+
+        {(images.length > 0 || recorder.recording !== null) && (
+          <p className="text-xs text-slate-600 tabular-nums">
+            Total media payload:{' '}
+            <span
+              className={
+                getTotalMediaBytes(images, recorder.recording) > MAX_COMBINED_MEDIA_BYTES
+                  ? 'font-semibold text-red-700'
+                  : 'font-semibold text-slate-900'
+              }
+            >
+              {formatFileSize(getTotalMediaBytes(images, recorder.recording))}
+            </span>{' '}
+            / 4 MB combined limit
+          </p>
+        )}
+
+        {errors.general && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-900"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+            <span>{errors.general}</span>
+          </div>
+        )}
 
         {/* Clear Privacy Notice */}
         <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">

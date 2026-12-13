@@ -18,11 +18,20 @@ interface AnalyzePageProps {
 
 function formatAnalyzeError(error: unknown): string {
   if (error instanceof ApiRequestError) {
-    if (error.status === 503 || error.code === 'GEMINI_NOT_CONFIGURED') {
-      return 'AI analysis is currently unavailable because GEMINI_API_KEY is not configured on the backend server. Contact official emergency services directly if urgent.';
+    if (error.code === 'GEMINI_NOT_CONFIGURED' || error.code === 'AI_AUTHENTICATION_ERROR') {
+      return 'AI analysis is currently unavailable due to server AI configuration. Contact official emergency services (112) directly if urgent.';
+    }
+    if (error.code === 'AI_SERVICE_UNAVAILABLE' || error.status === 503) {
+      return 'The Gemini AI service is temporarily experiencing high demand. Do not wait on AI if immediate danger exists—call 112, or retry in a few seconds.';
+    }
+    if (error.code === 'AI_SAFETY_BLOCKED' || error.status === 422) {
+      return error.message;
+    }
+    if (error.status === 413 || error.code === 'PAYLOAD_TOO_LARGE' || error.code === 'FILE_TOO_LARGE') {
+      return 'Attached images or audio exceed the 4 MB serverless request limit. Remove or shorten attachments and retry.';
     }
     if (error.status === 429 || error.code === 'AI_RATE_LIMITED' || error.code === 'RATE_LIMIT_EXCEEDED') {
-      return 'Too many analysis requests or AI quota reached. Please wait briefly and retry, or contact emergency services directly.';
+      return 'Too many analysis requests or AI quota reached. Please wait briefly and retry, or contact emergency services (112) directly.';
     }
     if (error.status === 504 || error.code === 'AI_TIMEOUT' || error.code === 'CLIENT_TIMEOUT') {
       return 'The Gemini AI request timed out. Please retry, or contact emergency services immediately if there is urgent danger.';
