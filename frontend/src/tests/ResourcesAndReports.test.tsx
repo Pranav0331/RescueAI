@@ -129,4 +129,78 @@ describe('ResourcesPage & ReportsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete report Flood Brief/i }));
     expect(onDelete).toHaveBeenCalledWith('inc-abc1');
   });
+
+  it('resets action checklist completion state when switching reports', () => {
+    const reportA: IncidentReportItem = {
+      id: 'inc-a',
+      title: 'Report A',
+      source: 'gemini-session',
+      result: {
+        id: 'inc-a',
+        source: 'gemini',
+        modelUsed: 'gemini-2.5-flash',
+        createdAt: '2026-12-13T06:30:00.000Z',
+        language: 'en',
+        locationProvided: 'Location A',
+        modalitiesUsed: { hasText: true, imageCount: 0, hasAudio: false },
+        incidentTitle: 'Incident A',
+        classification: 'Flood',
+        urgency: 'High',
+        assessmentStatus: 'Complete',
+        situationSummary: 'Summary A',
+        reportedFacts: ['Fact A'],
+        observations: ['Observation A'],
+        aiInferences: ['Inference A'],
+        potentialRisks: ['Risk A'],
+        immediateSafetyPrecautions: ['Precaution A'],
+        actionPlan: ['Step A1', 'Step A2'],
+        recommendedServiceTypes: [
+          { serviceType: 'Rescue', reason: 'Help A', priority: 'Immediate' },
+        ],
+        missingInformation: ['Missing A'],
+        uncertaintiesAndClaims: ['Uncertainty A'],
+        structuredReport: {
+          incidentTitle: 'Incident A',
+          category: 'Flood',
+          urgency: 'High',
+          locationSummary: 'Location A',
+          executiveSummary: 'Exec A',
+          keyFactsReported: ['Fact A'],
+          aiInferences: ['Inference A'],
+          immediateActions: ['Step A1'],
+          recommendedServices: ['Rescue'],
+        },
+        matchedVerifiedResources: [],
+        safetyNotice: 'Notice A',
+      },
+    };
+
+    const reportB: IncidentReportItem = {
+      ...reportA,
+      id: 'inc-b',
+      title: 'Report B',
+      result: {
+        ...reportA.result,
+        id: 'inc-b',
+        incidentTitle: 'Incident B',
+        actionPlan: ['Step B1', 'Step B2'],
+      },
+    };
+
+    render(
+      <ReportsPage
+        reports={[reportA, reportB]}
+        onDeleteReport={vi.fn()}
+        onClearAll={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /#1 Step A1/i }));
+    expect(screen.getByText('1 / 2 completed')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Flood\s+Report B/i }));
+    expect(screen.getByText('Incident B')).toBeInTheDocument();
+    expect(screen.getByText('0 / 2 completed')).toBeInTheDocument();
+  });
 });

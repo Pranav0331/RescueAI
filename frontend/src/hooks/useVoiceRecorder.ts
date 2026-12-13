@@ -94,6 +94,14 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
 
   useEffect(() => {
     return () => {
+      const recorder = mediaRecorderRef.current;
+      if (recorder) {
+        recorder.onstop = null;
+        recorder.onerror = null;
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+      }
       clearTimer();
       stopStreamTracks();
       revokeExistingUrl();

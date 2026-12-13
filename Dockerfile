@@ -3,12 +3,12 @@ FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Copy workspace manifests first for layer caching
-COPY package.json ./
+# Copy workspace manifests and lockfile first for deterministic layer caching
+COPY package.json package-lock.json ./
 COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 
-RUN npm install --workspaces --include-workspace-root
+RUN npm ci --workspaces --include-workspace-root
 
 # Copy source and build backend + frontend
 COPY tsconfig.base.json ./
@@ -25,11 +25,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 
-RUN npm install --omit=dev --workspace=backend --include-workspace-root
+RUN npm ci --omit=dev --workspace=backend --include-workspace-root
 
 COPY --from=builder /app/backend/dist ./backend/dist
 COPY --from=builder /app/frontend/dist ./frontend/dist

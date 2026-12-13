@@ -1,5 +1,4 @@
 import type { EmergencyAnalysisResult } from '../types/emergency';
-import { generateReportPdfBlob } from './pdfExport';
 
 export function formatReportAsText(report: EmergencyAnalysisResult): string {
   const lines: string[] = [
@@ -78,11 +77,12 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function downloadReportFile(
+export async function downloadReportFile(
   report: EmergencyAnalysisResult,
   format: 'txt' | 'json' | 'pdf',
-): void {
+): Promise<void> {
   if (format === 'pdf') {
+    const { generateReportPdfBlob } = await import('./pdfExport');
     const pdfBlob = generateReportPdfBlob(report);
     triggerBlobDownload(pdfBlob, `rescueai-report-${report.id}.pdf`);
     return;

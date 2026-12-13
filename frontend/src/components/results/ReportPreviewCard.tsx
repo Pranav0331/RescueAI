@@ -96,7 +96,7 @@ export function ReportPreviewCard({ report }: ReportPreviewCardProps) {
         <div className="no-print flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => downloadReportFile(activeReport, 'pdf')}
+            onClick={() => void downloadReportFile(activeReport, 'pdf')}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -105,7 +105,7 @@ export function ReportPreviewCard({ report }: ReportPreviewCardProps) {
 
           <button
             type="button"
-            onClick={() => downloadReportFile(activeReport, 'json')}
+            onClick={() => void downloadReportFile(activeReport, 'json')}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />

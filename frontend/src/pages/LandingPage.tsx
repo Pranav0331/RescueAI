@@ -177,7 +177,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B1528] text-white">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <span className="text-xs font-bold tracking-widest text-slate-400">
+                  <span className="text-xs font-bold tracking-widest text-slate-600">
                     STEP {item.step}
                   </span>
                 </div>

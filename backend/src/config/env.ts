@@ -15,7 +15,7 @@ dotenv.config({ path: backendEnvPath });
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN: z.string().optional(),
   GEMINI_API_KEY: z
     .string()
     .trim()
@@ -41,7 +41,15 @@ if (!parsed.success) {
 export const env = parsed.data;
 
 export function getAllowedOrigins(): string[] {
-  return env.CORS_ORIGIN.split(',')
+  const raw =
+    env.CORS_ORIGIN !== undefined
+      ? env.CORS_ORIGIN
+      : env.NODE_ENV === 'production'
+        ? ''
+        : 'http://localhost:5173';
+
+  return raw
+    .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
 }
