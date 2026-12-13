@@ -2,6 +2,7 @@ import { ImagePlus, Trash2, UploadCloud } from 'lucide-react';
 import { type DragEvent, useId, useRef, useState } from 'react';
 import type { UploadedImage } from '../../types/emergency';
 import { formatFileSize } from '../../utilities/formatters';
+import { optimizeImageForUpload } from '../../utilities/imageCompression';
 import {
   MAX_IMAGES_COUNT,
   validateImageFile,
@@ -24,7 +25,7 @@ export function ImageDropzone({
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const processFiles = (fileList: FileList | null) => {
+  const processFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
 
     setUploadError(null);
@@ -37,13 +38,14 @@ export function ImageDropzone({
     const accepted: UploadedImage[] = [];
     const errors: string[] = [];
 
-    for (const file of Array.from(fileList).slice(0, remainingSlots)) {
-      const validationError = validateImageFile(file);
+    for (const rawFile of Array.from(fileList).slice(0, remainingSlots)) {
+      const validationError = validateImageFile(rawFile);
       if (validationError) {
         errors.push(validationError);
         continue;
       }
 
+      const file = await optimizeImageForUpload(rawFile);
       accepted.push({
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
         file,
@@ -79,7 +81,7 @@ export function ImageDropzone({
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    processFiles(event.dataTransfer.files);
+    void processFiles(event.dataTransfer.files);
   };
 
   return (
@@ -111,7 +113,7 @@ export function ImageDropzone({
           multiple
           aria-describedby={helpId}
           onChange={(event) => {
-            processFiles(event.target.files);
+            void processFiles(event.target.files);
             event.target.value = '';
           }}
           className="sr-only"

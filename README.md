@@ -6,7 +6,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-1E293B?style=flat-square)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-0F172A?style=flat-square)](https://react.dev/)
 [![Gemini API](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-B91C1C?style=flat-square)](https://ai.google.dev/)
-[![Deployment Target](https://img.shields.io/badge/Target-Google%20Cloud%20Run-334155?style=flat-square)](https://cloud.google.com/run)
+[![Deployment Target](https://img.shields.io/badge/Target-Vercel%20%7C%20Cloud%20Run-334155?style=flat-square)](https://vercel.com/)
 
 RescueAI is a multimodal emergency triage, verified resource matching, and structured incident-reporting web application built for the **PromptWars x Nexora Hackathon**. It transforms fragmented crisis messages, scene images, and voice recordings in English, Hindi, or mixed Hinglish into structured insights, prioritized action checklists, official emergency contacts, and shareable incident briefs.
 
@@ -28,7 +28,7 @@ RescueAI is a multimodal emergency triage, verified resource matching, and struc
 - [Security, Privacy & AI Safety](#security-privacy--ai-safety)
 - [Testing & Verification Results](#testing--verification-results)
 - [Screenshots](#screenshots)
-- [Google Cloud Run Deployment](#google-cloud-run-deployment)
+- [Vercel & Cloud Run Deployment](#vercel--cloud-run-deployment)
 - [Future Improvements](#future-improvements)
 - [Developer Information](#developer-information)
 
@@ -294,13 +294,29 @@ Automated browser screenshot capture could not run in this environment because C
 - `docs/screenshots/smart-report.png` — Smart Incident Report Preview, Redaction & Export (`1280x800`)
 - `docs/screenshots/mobile-responsive.png` — Mobile Responsive View (`390x844`)
 
-## Google Cloud Run Deployment
+## Vercel & Cloud Run Deployment
 
-RescueAI includes a multi-stage, non-root [`Dockerfile`](Dockerfile) using `npm ci` that builds both workspaces and serves `frontend/dist` and `/api/*` from a single Express process listening on `0.0.0.0:$PORT` (default `8080`).
+### Primary Target: Vercel Production Hosting (Hobby Plan Compatible)
 
-> **Deployment Status**: Deployment to Google Cloud Run is scheduled for Phase 7. No live deployment URL is active yet.
+RescueAI is configured for zero-split full-stack Vercel deployment via [`vercel.json`](vercel.json) and [`api/index.ts`](api/index.ts):
+- **Frontend**: Built with `npm run build` into `frontend/dist` and served directly by Vercel's edge CDN with SPA fallback (`/(.*) -> /index.html`).
+- **Backend API**: Express app exported via [`api/index.ts`](api/index.ts) (`maxDuration: 30`s) serving `/api/health`, `/api/analyze`, and `/api/resources`.
+- **Serverless Media Handling**: Large raster images are automatically resized/compressed client-side (`imageCompression.ts`), and the backend enforces Vercel's 4 MB combined media budget (`VERCEL=1`).
 
-Example Cloud Run deployment command template (for Phase 7):
+**Deploy via Vercel CLI (after `vercel login`)**:
+
+```bash
+vercel login
+vercel link
+vercel env add GEMINI_API_KEY production
+vercel --prod
+```
+
+> **Live Deployment Status**: Configured and ready in repository; live Vercel URL is pending interactive `vercel login` / deployment in your Vercel account.
+
+### Alternative Target: Google Cloud Run
+
+RescueAI preserves its multi-stage, non-root [`Dockerfile`](Dockerfile) using `npm ci` that builds both workspaces and serves `frontend/dist` and `/api/*` from a single Express process listening on `0.0.0.0:$PORT` (default `8080`).
 
 ```bash
 gcloud run deploy rescueai \

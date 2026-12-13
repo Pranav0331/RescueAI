@@ -55,7 +55,7 @@ RescueAI directly addresses the PromptWars x Nexora Hackathon mission of transfo
 6. Export a redacted, Hindi-capable PDF or JSON brief from Smart Incident Reporting (`/reports` or Action Center).
 
 ## Deployment URL
-**Pending (Google Cloud Run deployment scheduled for Phase 7).**
+**Pending interactive `vercel login` / `vercel --prod` deployment (configured for Vercel via `vercel.json` + `api/index.ts`, with `Dockerfile` preserved for Google Cloud Run).**
 
 ## Known Limitations
 - Curated directory covers pan-India national/statutory helplines rather than unverified district-level NGO rosters.

@@ -28,7 +28,7 @@ export function createApp(options?: CreateAppOptions): Express {
   app.use('/api', createApiRouter(options?.geminiClient));
   app.use('/api', notFoundHandler);
 
-  if (env.NODE_ENV === 'production') {
+  if (env.NODE_ENV === 'production' && process.env.VERCEL !== '1') {
     const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
     if (fs.existsSync(frontendDistPath)) {
       app.use(express.static(frontendDistPath));

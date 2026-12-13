@@ -239,7 +239,7 @@ describe('AnalyzePage (Mocked /api/analyze Fetch)', () => {
     });
   });
 
-  it('supports image upload preview and removal', () => {
+  it('supports image upload preview and removal', async () => {
     const createObjectUrlSpy = vi
       .spyOn(URL, 'createObjectURL')
       .mockReturnValue('blob:mock-preview-url');
@@ -252,8 +252,10 @@ describe('AnalyzePage (Mocked /api/analyze Fetch)', () => {
 
     fireEvent.change(fileInput, { target: { files: [mockFile] } });
 
+    await waitFor(() => {
+      expect(screen.getByAltText('Uploaded preview: flood-street.png')).toBeInTheDocument();
+    });
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByAltText('Uploaded preview: flood-street.png')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove flood-street.png' }));
     expect(screen.queryByAltText('Uploaded preview: flood-street.png')).not.toBeInTheDocument();

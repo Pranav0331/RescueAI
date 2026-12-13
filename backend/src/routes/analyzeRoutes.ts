@@ -18,6 +18,7 @@ import {
   MAX_AUDIO_DURATION_SECONDS,
   MAX_DESCRIPTION_LENGTH,
   MAX_LOCATION_LENGTH,
+  validateTotalMediaBudget,
   validateUploadedAudio,
   validateUploadedImage,
 } from '../utilities/mediaValidation.js';
@@ -89,6 +90,8 @@ export function createAnalyzeRoutes(clientOverride?: GeminiContentClient): Route
               sizeBytes: rawAudio.size,
             }
           : null;
+
+        validateTotalMediaBudget(images, audio);
 
         const trimmedDescription = parsedBody.data.description.trim();
         if (!trimmedDescription && images.length === 0 && !audio) {

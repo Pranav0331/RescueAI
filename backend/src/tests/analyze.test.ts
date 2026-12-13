@@ -225,4 +225,34 @@ describe('POST /api/analyze (Mocked Gemini Client)', () => {
     expect(response.status).toBe(504);
     expect(response.body.error.code).toBe('AI_TIMEOUT');
   });
+
+  it('enforces the 4 MB total media budget when running on Vercel serverless', async () => {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = '1';
+
+    try {
+      const app = createApp({ geminiClient: { generateContent: vi.fn() } });
+      const largeValidWebm = Buffer.concat([
+        VALID_WEBM_BUFFER,
+        Buffer.alloc(4 * 1024 * 1024 + 512),
+      ]);
+
+      const response = await request(app)
+        .post('/api/analyze')
+        .field('description', 'Audio report exceeding serverless payload')
+        .attach('audio', largeValidWebm, {
+          filename: 'large.webm',
+          contentType: 'audio/webm',
+        });
+
+      expect(response.status).toBe(413);
+      expect(response.body.error.code).toBe('PAYLOAD_TOO_LARGE');
+    } finally {
+      if (prevVercel === undefined) {
+        delete process.env.VERCEL;
+      } else {
+        process.env.VERCEL = prevVercel;
+      }
+    }
+  });
 });

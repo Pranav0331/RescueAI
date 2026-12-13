@@ -41,3 +41,4 @@ Thumbs.db
 # Vite / Tooling caches
 .vite/
 .eslintcache
+.vercel/

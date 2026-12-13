@@ -3,9 +3,30 @@ import { AppError } from './appError.js';
 export const MAX_IMAGES_COUNT = 4;
 export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_SERVERLESS_MEDIA_TOTAL_BYTES = 4 * 1024 * 1024;
 export const MAX_AUDIO_DURATION_SECONDS = 300;
 export const MAX_DESCRIPTION_LENGTH = 4000;
 export const MAX_LOCATION_LENGTH = 160;
+
+export function isServerlessRuntime(): boolean {
+  return process.env.VERCEL === '1';
+}
+
+export function validateTotalMediaBudget(
+  images: Array<{ sizeBytes: number }>,
+  audio: { sizeBytes: number } | null,
+): void {
+  if (!isServerlessRuntime()) return;
+  const totalBytes =
+    images.reduce((sum, img) => sum + img.sizeBytes, 0) + (audio?.sizeBytes ?? 0);
+  if (totalBytes > MAX_SERVERLESS_MEDIA_TOTAL_BYTES) {
+    throw new AppError(
+      'Combined media payload exceeds the 4 MB serverless limit. Please attach fewer images or a shorter audio recording.',
+      413,
+      'PAYLOAD_TOO_LARGE',
+    );
+  }
+}
 
 export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',

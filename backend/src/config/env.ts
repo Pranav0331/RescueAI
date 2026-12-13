@@ -48,10 +48,20 @@ export function getAllowedOrigins(): string[] {
         ? ''
         : 'http://localhost:5173';
 
-  return raw
+  const configured = raw
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  const vercelHosts = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]
+    .filter((host): host is string => Boolean(host && host.trim()))
+    .map((host) => (host.startsWith('http') ? host : `https://${host.trim()}`));
+
+  return Array.from(new Set([...configured, ...vercelHosts]));
 }
 
 export function isGeminiConfigured(): boolean {
