@@ -1,0 +1,75 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+
+describe('App navigation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('navigates cleanly across Overview, Analyze, Resources, Reports, and About', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'RescueAI API',
+            version: '0.1.0',
+            environment: 'test',
+            timestamp: '2026-12-13T04:00:00.000Z',
+            uptimeSeconds: 10,
+            geminiConfigured: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+
+    render(<App />);
+
+    expect(
+      await screen.findByText('Backend connected'),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /Turning Information Into Life-Saving Action\./i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: /^Resources$/i }));
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /Emergency Response Guidance & Directory Architecture/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('link', { name: /^Reports$/i })[0]);
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /Structured Emergency Briefs/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('link', { name: /^About$/i })[0]);
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: /Architecture, Safety Principles & Roadmap/i,
+      }),
+    ).toBeInTheDocument();
+    await screen.findAllByText('Backend connected');
+
+    fireEvent.click(screen.getAllByRole('link', { name: /^Analyze$/i })[0]);
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /Analyze an Emergency Situation/i,
+      }),
+    ).toBeInTheDocument();
+  });
+});
