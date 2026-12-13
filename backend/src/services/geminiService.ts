@@ -278,6 +278,26 @@ function mapGeminiError(error: unknown): AppError {
   );
 }
 
+function isTransientUpstreamError(error: unknown): boolean {
+  if (error instanceof Error && error.name === 'AbortError') {
+    return false;
+  }
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : undefined;
+  if (status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('socket hang up')
+  );
+}
+
 /**
  * Runs multimodal emergency analysis via Google Gemini, validates structured output,
  * enforces deterministic safety guardrails, and attaches curated verified resources.
@@ -330,12 +350,8 @@ export async function analyzeEmergencyWithGemini(
     try {
       response = await invokeGenerateContent();
     } catch (firstErr) {
-      const firstStatus =
-        typeof firstErr === 'object' && firstErr !== null && 'status' in firstErr
-          ? Number((firstErr as { status?: unknown }).status)
-          : undefined;
-      if ((firstStatus === 500 || firstStatus === 503) && !controller.signal.aborted) {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+      if (isTransientUpstreamError(firstErr) && !controller.signal.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
         response = await invokeGenerateContent();
       } else {
         throw firstErr;

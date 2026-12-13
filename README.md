@@ -2,11 +2,14 @@
 
 **Turning Information Into Life-Saving Action.**
 
+**Live Demo:** [https://rescueai-pi.vercel.app/](https://rescueai-pi.vercel.app/)
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-rescueai--pi.vercel.app-DC2626?style=flat-square)](https://rescueai-pi.vercel.app/)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-0B1528?style=flat-square)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-1E293B?style=flat-square)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-0F172A?style=flat-square)](https://react.dev/)
 [![Gemini API](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-B91C1C?style=flat-square)](https://ai.google.dev/)
-[![Deployment Target](https://img.shields.io/badge/Target-Vercel%20%7C%20Cloud%20Run-334155?style=flat-square)](https://vercel.com/)
+[![Hosted on Vercel](https://img.shields.io/badge/Hosted%20on-Vercel-000000?style=flat-square)](https://rescueai-pi.vercel.app/)
 
 RescueAI is a multimodal emergency triage, verified resource matching, and structured incident-reporting web application built for the **PromptWars x Nexora Hackathon**. It transforms fragmented crisis messages, scene images, and voice recordings in English, Hindi, or mixed Hinglish into structured insights, prioritized action checklists, official emergency contacts, and shareable incident briefs.
 
@@ -275,10 +278,10 @@ All automated checks passed after final code edits (`32 passed, 0 failed`, `0` n
 | **Typecheck** | `npm run typecheck` | Backend + Frontend strict TypeScript: **Passed** |
 | **Lint** | `npm run lint` | ESLint 9 across entire repo: **Passed (0 errors/warnings)** |
 | **Production Build** | `npm run build` | Compiled `backend/dist` + Vite `frontend/dist` (`98.40 kB` gzip main + `2.49 kB` gzip PDF chunk): **Passed** |
-| **Backend Tests** | `npm test --workspace=backend` | 6 files, **20 / 20 passed** (safety guardrails, mocked Gemini multimodal/errors, curated directory, security CSP/CORS, validation, health) |
+| **Backend Tests** | `npm test --workspace=backend` | 7 files, **23 / 23 passed** (safety guardrails, mocked Gemini multimodal/errors, Vercel serverless handler, curated directory, security CSP/CORS, validation, health) |
 | **Frontend Tests** | `npm test --workspace=frontend` | 4 files, **12 / 12 passed** (landing page, analysis dashboard, checklist/redaction/PDF/JSON exports, denied GPS/mic, resources & reports) |
 | **Security Audit** | `npm audit` | **0 vulnerabilities** across 445 packages |
-| **Live Gemini Smoke Checks** | `POST /api/analyze` (`gemini-2.5-flash`) | Verified real responses for English accident (`Critical`, flare-free), Hindi flood (`Critical`), synthetic PNG + text (`High`), spoken 16 kHz WAV audio (`High`), ambiguous input (`Assessment Incomplete`), and `400` upload rejections |
+| **Live Production Checks (`https://rescueai-pi.vercel.app/`)** | `GET /api/health`, `GET /api/resources`, `POST /api/analyze` | Verified live `200 OK` on all SPA routes (`/`, `/analyze`, `/resources`, `/reports`, `/about`), `/api/health`, `/api/resources` (`11` entries), and live `gemini-2.5-flash` responses for English road accident (`Critical`), Hindi flood (`High`), PNG image + text (`Critical`), spoken 16 kHz WAV audio (`High`), insufficient info (`Assessment Incomplete`), and `400` upload rejection; zero keys exposed in JS bundle |
 | **Production Server Check** | `NODE_ENV=production PORT=8091 node backend/dist/server.js` | Verified `200 OK` on `/api/health`, `/api/resources`, `/`, `/analyze`, `/resources` with production CSP headers |
 
 ## Screenshots
@@ -312,7 +315,7 @@ vercel env add GEMINI_API_KEY production
 vercel --prod
 ```
 
-> **Live Deployment Status**: Configured and ready in repository; live Vercel URL is pending interactive `vercel login` / deployment in your Vercel account.
+> **Live Production Deployment**: [https://rescueai-pi.vercel.app/](https://rescueai-pi.vercel.app/) (`GET /api/health` verified `geminiConfigured: true`, `geminiModel: "gemini-2.5-flash"`).
 
 ### Alternative Target: Google Cloud Run
 

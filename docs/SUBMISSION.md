@@ -55,9 +55,11 @@ RescueAI directly addresses the PromptWars x Nexora Hackathon mission of transfo
 6. Export a redacted, Hindi-capable PDF or JSON brief from Smart Incident Reporting (`/reports` or Action Center).
 
 ## Deployment URL
-**Pending interactive `vercel login` / `vercel --prod` deployment (configured for Vercel via `vercel.json` + `api/index.ts`, with `Dockerfile` preserved for Google Cloud Run).**
+**Live Production URL:** [https://rescueai-pi.vercel.app/](https://rescueai-pi.vercel.app/)  
+*(Hosted on Vercel using `vercel.json` + `api/index.ts`, with `Dockerfile` preserved for Google Cloud Run.)*
 
 ## Known Limitations
 - Curated directory covers pan-India national/statutory helplines rather than unverified district-level NGO rosters.
 - Reports are session-scoped in memory by default (no persistent cloud database yet).
-- Local Docker daemon and Chrome remote debugging were unavailable in the build environment, so container execution and automated browser screenshots remain to be run during Phase 7 / local review.
+- Vercel Serverless functions impose a 4.5 MB request body limit (client image compression and a 4 MB combined media cap handle standard photos and short voice clips; larger audio requires Cloud Run).
+- Automated Chrome screenshot capture was unavailable because Chrome remote debugging (`DevToolsActivePort`) was not active on the host.
